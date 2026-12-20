@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">战雷战术终端</string>
+    <color name="launcher_background">#102527</color>
+    <style name="Theme.Terminal" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#101517</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

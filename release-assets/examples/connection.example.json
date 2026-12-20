@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 2,
+  "kind": "connection",
+  "heartbeat_host": "heartbeat.example.invalid",
+  "heartbeat_port": 1000,
+  "client_key": "00000000000000000000000000000000",
+  "auto_connect": false,
+  "preferred_server": null
+}

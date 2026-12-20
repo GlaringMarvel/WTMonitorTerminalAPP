@@ -1,0 +1,11 @@
+WTMonitorTerminal for Android — unofficial, noncommercial distribution
+
+The bundled coordinate index and data-link icons are derived from
+WTmonitorTerminal by Fish-Fy (https://github.com/Fish-Fy/WTmonitorTerminal),
+via the unofficial fork maintained by GlaringMarvel
+(https://github.com/GlaringMarvel/WTmonitorTerminal).
+PolyForm Noncommercial License 1.0.0:
+https://polyformproject.org/licenses/noncommercial/1.0.0/
+
+Map backgrounds are supplied separately. Third-party game and map materials
+remain subject to their respective owners' rights and terms.

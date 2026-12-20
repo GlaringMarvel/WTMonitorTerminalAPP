@@ -1,0 +1,1104 @@
+{
+  "version": 1,
+  "pairs": [
+    {
+      "label": "沃洛科拉姆斯克",
+      "ground": {
+        "scene": "沃洛科拉姆斯克",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "沃洛科拉姆斯克（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "意大利 坎帕尼亚",
+      "ground": {
+        "scene": "坎帕尼亚",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "map_8f58e90e-3",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "越南",
+      "ground": {
+        "scene": "越南 • 高地",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "越南 • 高地（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "货运港口",
+      "ground": {
+        "scene": "货运港口",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "货运港口（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "瑞典",
+      "ground": {
+        "scene": "瑞典",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "瑞典（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "布雷斯劳",
+      "ground": {
+        "scene": "布雷斯劳",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "布雷斯劳（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "航天港",
+      "ground": {
+        "scene": "航天港",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "航天港（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "山野荒城",
+      "ground": {
+        "scene": "山野荒城",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "山野荒城（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "黄金矿场",
+      "ground": {
+        "scene": "黄金矿场",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "黄金矿场（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "北河南省",
+      "ground": {
+        "scene": "北荷兰省",
+        "x_min": -2048,
+        "y_min": -2048,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "北荷兰省（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "阿提卡",
+      "ground": {
+        "scene": "阿提卡",
+        "x_min": -1024,
+        "y_min": -1024,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "阿提卡（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "第二次阿拉曼战役",
+      "ground": {
+        "scene": "阿拉曼（陆战）",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "阿拉曼",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "阿尔卑斯 冰封谷",
+      "ground": {
+        "scene": "阿尔卑斯 • 冰风谷（冬季）",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "阿尔卑斯 • 冰风谷（冬季）（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "东欧",
+      "ground": {
+        "scene": "东欧",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "东欧（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "芬兰",
+      "ground": {
+        "scene": "芬兰",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "芬兰（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "许特根森林",
+      "ground": {
+        "scene": "许特根森林",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "许特根森林（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "爱尔兰 灰烬之川",
+      "ground": {
+        "scene": "爱尔兰 • 灰烬之川",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "爱尔兰 • 灰烬之川（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "喀尔巴迁山",
+      "ground": {
+        "scene": "喀尔巴阡山",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "喀尔巴阡山（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "库尔斯克",
+      "ground": {
+        "scene": "库尔斯克 • 炽烈之径",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "库尔斯克",
+        "x_min": -40960,
+        "y_min": -40960,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "库班",
+      "ground": {
+        "scene": "库班",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "库班（krymsk）",
+        "x_min": -36864,
+        "y_min": -49152,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "莫兹多克",
+      "ground": {
+        "scene": "莫兹多克",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "莫兹多克（mozdok）",
+        "x_min": -22528,
+        "y_min": -41984,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "诺曼底",
+      "ground": {
+        "scene": "诺曼底（陆战）",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "诺曼底",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "波兰",
+      "ground": {
+        "scene": "波兰",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "波兰（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "斯大林格勒",
+      "ground": {
+        "scene": "斯大林格勒",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "斯大林格勒（stalingrad）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "突尼斯",
+      "ground": {
+        "scene": "突尼斯",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "突尼斯（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "西奈半岛",
+      "ground": {
+        "scene": "西奈半岛",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "西奈半岛（空域）",
+        "x_min": -65536,
+        "y_min": -65536,
+        "width": 131072,
+        "height": 131072
+      }
+    },
+    {
+      "label": "朝鲜 三八线",
+      "ground": {
+        "scene": "朝鲜 • 三八线",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "朝鲜 • 三八线（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "阿登",
+      "ground": {
+        "scene": "阿登",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "突出部（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "日本",
+      "ground": {
+        "scene": "日本 • 皇家庭园",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "日本 • 皇家庭园（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "富尔达",
+      "ground": {
+        "scene": "富尔达缺口",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "富尔达缺口（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "美国 沙漠之城",
+      "ground": {
+        "scene": "美国 • 沙漠之城",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "美国 • 沙漠之城（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "阿拉斯加 都市丛林",
+      "ground": {
+        "scene": "阿拉斯加 • 都市丛林",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "阿拉斯加 • 都市丛林（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "谢韦尔斯克-13",
+      "ground": {
+        "scene": "谢韦尔斯克-13",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "谢韦尔斯克-13（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "红色沙漠",
+      "ground": {
+        "scene": "红色沙漠",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "红色沙漠（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "咸海",
+      "ground": {
+        "scene": "咸海",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "咸海（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "日耀之城",
+      "ground": {
+        "scene": "日耀之城",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "日耀之城（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "极北之地",
+      "ground": {
+        "scene": "极北之地",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "极北之地（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "波兰 冬季",
+      "ground": {
+        "scene": "波兰（冬季）",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "波兰（冬季）（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "阿登 冬季",
+      "ground": {
+        "scene": "阿登冬季",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "突出部（冬季）（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "谢韦尔斯克-13 冬季",
+      "ground": {
+        "scene": "谢韦尔斯克-13（冬季）",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "谢韦尔斯克-13（冬季）（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "伊比利亚古堡",
+      "ground": {
+        "scene": "伊比利亚古堡",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "伊比利亚古堡（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "2271号测试基地",
+      "ground": {
+        "scene": "2271 号测试基地",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "2271 号测试基地（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "弗兰德斯",
+      "ground": {
+        "scene": "佛兰德斯",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "佛兰德斯（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "马奇诺防线",
+      "ground": {
+        "scene": "马其诺防线",
+        "x_min": -4096,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "马其诺防线（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "马奇诺防线 冬季",
+      "ground": {
+        "scene": "马其诺防线（冬季）",
+        "x_min": -4096,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "马其诺防线（冬季）（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "山麓之邦",
+      "ground": {
+        "scene": "山麓之邦",
+        "x_min": -4096,
+        "y_min": -4096,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "山麓之邦（空域）",
+        "x_min": -65536,
+        "y_min": -65536,
+        "width": 131072,
+        "height": 131072
+      }
+    },
+    {
+      "label": "卡累利阿",
+      "ground": {
+        "scene": "卡累利阿",
+        "x_min": 4096,
+        "y_min": -2048,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "卡累利阿（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "废弃工厂",
+      "ground": {
+        "scene": "废弃工厂",
+        "x_min": 1024,
+        "y_min": 1024,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "废弃工厂（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "柏林 国会大厦",
+      "ground": {
+        "scene": "柏林国会大厦",
+        "x_min": 1024,
+        "y_min": 0,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "柏林（berlin）",
+        "x_min": -28672,
+        "y_min": -45056,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "瓜岛丛林",
+      "ground": {
+        "scene": "瓜达尔卡纳尔岛",
+        "x_min": 0,
+        "y_min": 2048,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "瓜达尔卡纳尔岛（空域）",
+        "x_min": -12528,
+        "y_min": -28672,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "莱茵河畔",
+      "ground": {
+        "scene": "莱茵河畔",
+        "x_min": 3060,
+        "y_min": 1600,
+        "width": 1024,
+        "height": 1024
+      },
+      "air": {
+        "scene": "莱茵河畔（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "中东",
+      "ground": {
+        "scene": "中东",
+        "x_min": 840,
+        "y_min": -580,
+        "width": 2048,
+        "height": 2048
+      },
+      "air": {
+        "scene": "中东（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "新罗西斯克",
+      "ground": {
+        "scene": "新罗西斯克",
+        "x_min": 0,
+        "y_min": 128,
+        "width": 3226,
+        "height": 3226
+      },
+      "air": {
+        "scene": "新罗西斯克（空域）",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    },
+    {
+      "label": "白石要塞",
+      "ground": {
+        "scene": "白石要塞",
+        "x_min": -2048,
+        "y_min": -4096,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "白石要塞（空域）",
+        "x_min": -16384,
+        "y_min": -16384,
+        "width": 32768,
+        "height": 32768
+      }
+    },
+    {
+      "label": "达尔文丘",
+      "ground": {
+        "scene": "达尔文丘",
+        "x_min": 0,
+        "y_min": 0,
+        "width": 4096,
+        "height": 4096
+      },
+      "air": {
+        "scene": "map_54a6c09f",
+        "x_min": -32768,
+        "y_min": -32768,
+        "width": 65536,
+        "height": 65536
+      }
+    }
+  ],
+  "singles": [
+    {
+      "label": "阿富汗",
+      "side": "air",
+      "scene": "阿富汗",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "丹麦",
+      "side": "air",
+      "scene": "丹麦",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "洛基峡谷",
+      "side": "air",
+      "scene": "落基峡谷",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "戈兰高地",
+      "side": "air",
+      "scene": "戈兰高地",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "勘察加半岛",
+      "side": "air",
+      "scene": "map_54a6c09f-2",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "比利牛子山",
+      "side": "air",
+      "scene": "山间峡谷",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "大都会",
+      "side": "air",
+      "scene": "大都会",
+      "x_min": -32768,
+      "y_min": -32768,
+      "width": 65536,
+      "height": 65536
+    },
+    {
+      "label": "斯摩棱斯克",
+      "side": "air",
+      "scene": "斯摩棱斯克",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "香港",
+      "side": "air",
+      "scene": "东南渔湾",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "擎天石柱",
+      "side": "air",
+      "scene": "擎天石柱",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "空战越南",
+      "side": "air",
+      "scene": "越南",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "幽邃峡谷",
+      "side": "air",
+      "scene": "幽邃峡谷",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "西班牙",
+      "side": "air",
+      "scene": "西班牙",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "莫斯科",
+      "side": "air",
+      "scene": "莫斯科",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "马尔维纳斯群岛",
+      "side": "air",
+      "scene": "马尔维纳斯 (福克兰) 群岛",
+      "x_min": -65536,
+      "y_min": -65536,
+      "width": 131072,
+      "height": 131072
+    },
+    {
+      "label": "郑州(1946)",
+      "side": "air",
+      "scene": "郑州",
+      "x_min": -32768,
+      "y_min": -32768,
+      "width": 65536,
+      "height": 65536
+    },
+    {
+      "label": "西西里",
+      "side": "air",
+      "scene": "西西里",
+      "x_min": -32768,
+      "y_min": -32768,
+      "width": 65536,
+      "height": 65536
+    },
+    {
+      "label": "愚人节活动",
+      "side": "air",
+      "scene": null,
+      "x_min": -131072,
+      "y_min": -131072,
+      "width": 262144,
+      "height": 262144
+    }
+  ]
+}

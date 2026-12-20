@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 2,
+  "kind": "full",
+  "game_host": "",
+  "nickname": "",
+  "light": false,
+  "follow_system_theme": false,
+  "map_update_url": "",
+  "orientation": "Portrait",
+  "keep_awake": false,
+  "map_source": "AUTO",
+  "full_map": true,
+  "fixed_crop": false,
+  "squad": [],
+  "effects": {
+    "edge_arrows": false,
+    "enemy_cross": false,
+    "ally_cross": false,
+    "ghosts": false,
+    "persistent_ghosts": false,
+    "enemy_seconds": 120,
+    "ally_seconds": 120,
+    "ghost_seconds": 30,
+    "air_size": 18,
+    "ground_size": 24,
+    "air_opacity": 50,
+    "ground_opacity": 20
+  },
+  "display": {
+    "follow": false,
+    "auto_zoom": true,
+    "edge_pan": true,
+    "show_eta": true,
+    "warning": true,
+    "self_trail": true,
+    "ally_trails": false,
+    "ally_deaths": false,
+    "shot_down": true,
+    "directions": false,
+    "follow_zoom": 1.0,
+    "fill": 80,
+    "warning_percent": 10
+  },
+  "info": {
+    "players": {
+      "normal": ["PLAYER", "DISTANCE"],
+      "quick": ["PLAYER", "VEHICLE", "DISTANCE", "ALTITUDE", "HEADING", "RELOAD", "PROTECTION", "SPEED", "CLOSURE"],
+      "circle": ["PLAYER", "VEHICLE", "DISTANCE", "ALTITUDE", "HEADING", "RELOAD", "PROTECTION", "SPEED", "CLOSURE"]
+    },
+    "rockets": {
+      "draw": true,
+      "icon_size": 18,
+      "speed_on": true,
+      "closure_on": true,
+      "distance_on": true,
+      "min_speed": 480,
+      "min_closure": 340,
+      "max_distance_km": 30.0,
+      "fields": {
+        "normal": ["MODEL", "DISTANCE"],
+        "quick": ["MODEL", "DISTANCE", "ALTITUDE", "MACH", "CLOSURE"],
+        "circle": ["MODEL", "DISTANCE", "ALTITUDE", "MACH", "CLOSURE"]
+      }
+    },
+    "bombs": {
+      "draw": true,
+      "icon_size": 18,
+      "speed_on": false,
+      "closure_on": false,
+      "distance_on": false,
+      "min_speed": 480,
+      "min_closure": 340,
+      "max_distance_km": 30.0,
+      "fields": {
+        "normal": ["MODEL", "DISTANCE"],
+        "quick": ["MODEL", "DISTANCE", "ALTITUDE", "MACH", "CLOSURE"],
+        "circle": ["MODEL", "DISTANCE", "ALTITUDE", "MACH", "CLOSURE"]
+      }
+    },
+    "circle_enabled": false,
+    "radius_percent": 15,
+    "hold": false,
+    "priority": "BALANCED",
+    "collapsed": false
+  }
+}
