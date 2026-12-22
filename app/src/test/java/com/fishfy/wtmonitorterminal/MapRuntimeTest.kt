@@ -103,7 +103,7 @@ class MapRuntimeTest {
     ) = MapRuntime(scope, match, readImage) { 1_000L }
 
     private fun install(runtime: MapRuntime, vararg maps: LibraryMap) {
-        runtime.updateLibrary(MapLibraryState(loading = false, catalog = maps.toList()))
+        runtime.updateLibrary(MapLibraryState(loading = false, areas = maps.mapNotNull { it.area }, catalog = maps.toList()))
     }
 
     private fun pumpUntil(timeoutMs: Long = 4_000L, condition: () -> Boolean) {
@@ -741,20 +741,136 @@ class MapRuntimeTest {
         }
     }
 
-    @Test fun mapWithoutCoordinateMetadataNeverDrawsLinkMarkers() {
+    @Test fun unindexedMapIsManualOnlyAndNeverDrawsLinkMarkers() {
         val scope = scope()
         val g = geometry()
         val source = live(g, "uncalibrated")
         val uncalibrated = map("uncalibrated", null)
-        val runtime = runtime(scope)
+        val calls = AtomicInteger()
+        val runtime = runtime(scope, match = { _, entries ->
+            calls.incrementAndGet()
+            entries.firstOrNull()
+        })
         try {
-            install(runtime, uncalibrated)
+            install(runtime, uncalibrated, map("missing", area("missing")).copy(directory = null))
             runtime.updateGame(status(g, source))
-            pumpUntil { runtime.state.value.identity == MapIdentityStatus.MATCHED }
+            assertEquals(MapIdentityStatus.UNMATCHED, runtime.state.value.identity)
+            assertNull(runtime.state.value.sourceScene)
+            assertSame(source.image, runtime.state.value.image)
+            assertEquals(0, calls.get())
+            runtime.selectManual(uncalibrated.scene)
+            pumpUntil { runtime.state.value.manualSelection && runtime.state.value.selected == uncalibrated }
             runtime.updateLink(link(1))
-            pumpUntil { runtime.state.value.selected?.scene == "uncalibrated" }
+            assertFalse(runtime.state.value.pairedMapAvailable)
             assertFalse(runtime.state.value.projectionAllowed)
             assertTrue(runtime.state.value.markers.none { it.kind == MarkerKind.PLAYER })
+            runtime.clearManual()
+            assertNull(runtime.state.value.selected)
+            assertSame(source.image, runtime.state.value.image)
+        } finally {
+            runtime.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun recognitionAndSwappingUseOnlyTheCurrentIndexWithMatchingInstalledDirectories() {
+        val scope = scope()
+        val g = geometry()
+        val ground = map("ground", area("ground", pairedScene = "sky"))
+        val sky = map("sky", area("sky", air = true, pairedScene = "ground"))
+        val catalog = listOf(ground, sky, map("other", null), map("missing", area("missing")).copy(directory = null),
+            map("alias", area("alias"), directory = "other"), map("wrong", area("different")))
+        val seen = mutableListOf<List<String>>()
+        val runtime = runtime(scope, match = { _, candidates ->
+            seen.add(candidates.map { it.scene })
+            candidates.firstOrNull()
+        })
+        try {
+            val library = MapLibraryState(loading = false, catalog = catalog, areas = catalog.mapNotNull { it.area })
+            runtime.updateLibrary(library)
+            runtime.updateGame(status(g, live(g, "ground")))
+            pumpUntil { runtime.state.value.identity == MapIdentityStatus.MATCHED }
+            assertEquals(listOf("ground", "sky"), seen.single())
+            assertEquals(MapSource.AIR, runtime.swap())
+
+            // A retained directory or an old area on a catalog row cannot restore a removed index entry.
+            runtime.updateLibrary(library.copy(areas = listOf(requireNotNull(ground.area))))
+            pumpUntil { runtime.state.value.identity == MapIdentityStatus.MATCHED }
+            assertEquals(listOf("ground"), seen.last())
+            assertFalse(runtime.state.value.pairedMapAvailable)
+            assertNull(runtime.swap())
+            runtime.updateLibrary(library.copy(areas = emptyList()))
+            assertEquals(MapIdentityStatus.UNMATCHED, runtime.state.value.identity)
+            assertNull(runtime.state.value.selected)
+            assertEquals(2, seen.size)
+        } finally {
+            runtime.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun fixedAndManualSwitchingRequireInstalledReciprocalOppositeSides() {
+        val scope = scope()
+        val g = geometry()
+        val source = live(g, "ground")
+        val ground = map("ground", area("ground", pairedScene = "sky"))
+        val sky = map("sky", area("sky", air = true, pairedScene = "ground"))
+        val runtime = runtime(scope)
+        try {
+            runtime.updatePreferences(Preferences(mapSource = MapSource.AIR))
+            runtime.updateGame(status(g, source, objects(g)))
+            for (invalid in listOf(sky.copy(directory = null), map("sky", null),
+                map("sky", area("sky", air = true, pairedScene = "other")),
+                map("sky", area("sky", pairedScene = "ground")))) {
+                install(runtime, ground, invalid)
+                pumpUntil { runtime.state.value.identity == MapIdentityStatus.MATCHED }
+                assertEquals(ground, runtime.state.value.selected)
+                assertSame(source.image, runtime.state.value.image)
+                assertNull(runtime.swap())
+                if (invalid.directory != null) {
+                    runtime.selectManual(invalid.scene)
+                    pumpUntil { runtime.state.value.manualSelection && runtime.state.value.selected == invalid }
+                    assertFalse(runtime.state.value.pairedMapAvailable)
+                    if (invalid.area != null) assertTrue(runtime.state.value.message.contains("未叠加当前战场"))
+                    runtime.clearManual()
+                }
+            }
+            install(runtime, ground, sky)
+            pumpUntil { runtime.state.value.selected == sky && !runtime.state.value.loading }
+            assertEquals(MapSource.GROUND, runtime.swap())
+        } finally {
+            runtime.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun changingOnlyTheIndexRedirectsThePairOnTheSameLiveFrame() {
+        val scope = scope()
+        val runtime = runtime(scope)
+        val g = geometry()
+        fun configure(air: String, single: String) {
+            fun entry(scene: String, side: String) =
+                """{"scene":"$scene","side":"$side","x_min":0,"y_min":0,"width":100,"height":100}"""
+            val areas = readMapIndex("""{"version":1,"pairs":[{
+                "ground":${entry("field", "ground")},"air":${entry(air, "air")}
+            }],"singles":[${entry(single, "air")}]}""")
+            val maps = listOf("field", "map_01", "缓存图").map { scene -> map(scene, areas.single { it.scene == scene }) }
+            runtime.updateLibrary(MapLibraryState(loading = false, areas = areas, catalog = maps))
+        }
+        try {
+            runtime.updatePreferences(Preferences(mapSource = MapSource.AIR))
+            runtime.updateGame(status(g, live(g, "field")))
+            configure("map_01", "缓存图")
+            pumpUntil { runtime.state.value.selected?.scene == "map_01" && !runtime.state.value.loading }
+            assertEquals(MapSource.GROUND, runtime.swap())
+            configure("缓存图", "map_01")
+            pumpUntil { runtime.state.value.selected?.scene == "缓存图" && !runtime.state.value.loading }
+            assertEquals("field", runtime.state.value.sourceScene)
+            assertEquals(MapSource.GROUND, runtime.swap())
+            runtime.selectManual("map_01")
+            pumpUntil { runtime.state.value.manualSelection && runtime.state.value.selected?.scene == "map_01" }
+            assertFalse(runtime.state.value.pairedMapAvailable)
+            assertNull(runtime.swap())
         } finally {
             runtime.close()
             scope.cancel()
@@ -866,13 +982,127 @@ class MapRuntimeTest {
         }
     }
 
+    @Test fun pendingCommitStopsRecognitionAndFailureRestartsOnLatestTrustedSource() {
+        val scope = scope()
+        val ground = map("ground", area("ground"))
+        val air = map("air", area("air", air = true))
+        val ready = MapLibraryState(false, listOf(ground.area!!, air.area!!), listOf(ground, air))
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<Unit>()
+        val calls = AtomicInteger()
+        val runtime = runtime(scope, match = { bytes, catalog ->
+            if (calls.incrementAndGet() == 1) withContext(NonCancellable) {
+                started.complete(Unit)
+                release.await()
+                finished.complete(Unit)
+            }
+            catalog.single { it.scene == bytes.decodeToString() }
+        })
+        val g = geometry()
+        try {
+            runtime.updateLibrary(ready)
+            runtime.updateGame(status(g, live(g, ground.scene)))
+            pumpUntil { started.isCompleted }
+            runtime.updateLibrary(ready.copy(phase = MapImportPhase.COMMITTING))
+            val latest = live(g, air.scene)
+            runtime.updateGame(status(g, latest))
+            release.complete(Unit)
+            pumpUntil { finished.isCompleted }
+            assertEquals(1, calls.get())
+            assertNull(runtime.state.value.sourceScene)
+            assertFalse(runtime.state.value.projectionAllowed)
+            assertSame(latest.image, runtime.state.value.image)
+            runtime.updateLibrary(ready.copy(error = "commit failed"))
+            pumpUntil { runtime.state.value.selected == air }
+            assertEquals(2, calls.get())
+            runtime.updateLibrary(ready.copy(phase = MapImportPhase.CHECKING))
+            runtime.updateLibrary(ready)
+            assertEquals(2, calls.get())
+        } finally {
+            release.complete(Unit)
+            runtime.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun unpublishedCommitAndNewCatalogCannotAcceptOldResult() {
+        val scope = scope()
+        val first = map("first", area("first"))
+        val next = map("next", area("next"))
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var active = true
+        val runtime = runtime(scope, match = { _, catalog ->
+            started.complete(Unit)
+            release.await()
+            catalog.single()
+        })
+        val g = geometry()
+        try {
+            runtime.updateLibrary(MapLibraryState(false, listOf(first.area!!), listOf(first), isCurrent = { active }))
+            runtime.updateGame(status(g, live(g, first.scene)))
+            pumpUntil { started.isCompleted }
+            // The publisher is already committing. The main thread has not collected that state yet.
+            active = false
+            release.complete(Unit)
+            pumpUntil { runtime.state.value.identity != MapIdentityStatus.RECOGNIZING }
+            assertNull(runtime.state.value.sourceScene)
+            assertFalse(runtime.state.value.projectionAllowed)
+            install(runtime, next)
+            pumpUntil { runtime.state.value.selected == next }
+            assertEquals(next.scene, runtime.state.value.sourceScene)
+        } finally {
+            release.complete(Unit)
+            runtime.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun delayedIdentityCannotOverrideManualChoiceAndChangingPreferenceRequiresNewFrame() {
+        val scope = scope()
+        val ground = map("ground", area("ground", pairedScene = "air"))
+        val air = map("air", area("air", air = true, pairedScene = "ground"))
+        val other = map("other", area("other"))
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val runtime = runtime(scope, match = { _, catalog ->
+            started.complete(Unit)
+            release.await()
+            catalog.single { it.scene == ground.scene }
+        })
+        val g = geometry()
+        try {
+            runtime.updatePreferences(Preferences(mapSource = MapSource.AIR, fullMap = true))
+            install(runtime, ground, air, other)
+            runtime.updateGame(status(g, live(g, ground.scene)))
+            pumpUntil { started.isCompleted }
+            runtime.selectManual(other.scene)
+            pumpUntil { runtime.state.value.manualSelection }
+            runtime.updateLink(link(1))
+            release.complete(Unit)
+            pumpUntil { runtime.state.value.sourceScene == ground.scene }
+            assertEquals(other, runtime.state.value.selected)
+            runtime.clearManual()
+            pumpUntil { runtime.state.value.selected == air && !runtime.state.value.loading }
+            runtime.updateLink(link(1))
+            assertTrue(runtime.state.value.markers.none { it.link })
+            runtime.updateLink(link(2))
+            assertTrue(runtime.state.value.markers.single { it.link }.from == null)
+        } finally {
+            release.complete(Unit)
+            runtime.close()
+            scope.cancel()
+        }
+    }
+
     @Test fun replacingTheLibraryCatalogRerunsRecognitionAndRetainsCurrentGeometry() {
         val scope = scope()
         val g = geometry()
         val source = live(g, "ground")
-        val first = map("ground", area("ground", left = 0.0, width = 100.0), directory = "v1")
+        val first = map("ground", area("ground", left = 0.0, width = 100.0), directory = "v1/ground")
         val indexReplacement = first.copy(area = area("ground", left = 500.0, width = 200.0))
-        val directoryReplacement = indexReplacement.copy(directory = File("/runtime-map/v2"))
+        val directoryReplacement = indexReplacement.copy(directory = File("/runtime-map/v2/ground"))
         val matches = AtomicInteger()
         val runtime = runtime(scope, match = { bytes, catalog ->
             matches.incrementAndGet()
@@ -885,7 +1115,7 @@ class MapRuntimeTest {
             val oldBounds = runtime.state.value.targetBounds
             for (replacement in listOf(indexReplacement, directoryReplacement)) {
                 val before = matches.get()
-                runtime.updateLibrary(MapLibraryState(loading = false, catalog = listOf(replacement)))
+                install(runtime, replacement)
                 pumpUntil { matches.get() > before && runtime.state.value.selected == replacement &&
                     runtime.state.value.identity == MapIdentityStatus.MATCHED }
                 assertEquals(oldBounds, runtime.state.value.targetBounds)

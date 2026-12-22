@@ -61,14 +61,16 @@ private data class RenderInput(
 /** Main-thread owner of source identity, selection, decoded images and the shared display frame. */
 internal class MapRuntime(
     private val scope: CoroutineScope,
-    private val match: suspend (ByteArray, List<LibraryMap>) -> LibraryMap? = MapIdentity()::match,
+    private val match: (suspend (ByteArray, List<LibraryMap>) -> LibraryMap?)? = null,
     private val readImage: (LibraryMap) -> Bitmap = { requireNotNull(it.directory).resolve("base.png").decodeMapImage(2048) },
     private val now: () -> Long = ::monotonic
 ) {
     private val current = MutableStateFlow(MapRuntimeState())
     val state = current.asStateFlow()
     private var preferences = Preferences()
-    private var catalog = emptyList<LibraryMap>()
+    private var library = MapLibraryState()
+    private var committing = false
+    private var candidates = emptyMap<String, LibraryMap>()
     private var game = GameStatus()
     private var link = LinkStatus()
     private var rawLink = LinkStatus()
@@ -143,8 +145,26 @@ internal class MapRuntime(
     }
 
     fun updateLibrary(value: MapLibraryState) {
-        if (value.loading || value.catalog == catalog) return
-        catalog = value.catalog
+        if (closed || value.loading) return
+        val wasCommitting = committing
+        committing = value.phase == MapImportPhase.COMMITTING
+        if (committing) {
+            if (!recognizedDone) {
+                cancelRecognition()
+                refresh()
+            }
+            return
+        }
+        if (value.catalog == library.catalog && value.areas == library.areas) {
+            library = value
+            if (wasCommitting && recognized == null) {
+                recognize()
+                refresh()
+            }
+            return
+        }
+        library = value
+        candidates = value.recognitionCandidates()
         failedImages.clear()
         images.clear()
         cancelImage()
@@ -182,7 +202,7 @@ internal class MapRuntime(
             selectionKey = ""
             displayKey = ""
         }
-        if (changedEpoch || changedSource) {
+        if (changedEpoch || changedSource || (battleBoundary && !recognizedDone)) {
             source = incoming
             recognized = null
             recognize()
@@ -383,8 +403,7 @@ internal class MapRuntime(
 
     fun close() {
         closed = true
-        recognitionToken = null
-        recognition?.cancel()
+        cancelRecognition()
         cancelImage()
         choiceToken = null
         choiceJob?.cancel()
@@ -394,9 +413,12 @@ internal class MapRuntime(
         known.clear()
     }
 
-    private fun installed(scene: String?) = catalog.firstOrNull { it.scene == scene && it.directory != null }
-    private fun pairOf(map: LibraryMap) = installed(map.area?.pairedScene)?.takeIf {
-        it.area?.pairedScene == map.scene && it.area.air != map.area?.air
+    private fun installed(scene: String?) = library.catalog.firstOrNull { it.scene == scene && it.directory != null }
+    private fun pairOf(map: LibraryMap): LibraryMap? {
+        val area = map.area ?: return null
+        val other = area.pairedScene ?: return null
+        if (candidates[map.scene] != map) return null
+        return candidates[other]?.takeIf { it.area?.pairedScene == map.scene && it.area.air != area.air }
     }
     private fun imageKey(map: LibraryMap) = "${map.directory?.absolutePath}/${map.scene}"
     private fun rememberImage(map: LibraryMap, image: Bitmap) {
@@ -411,24 +433,47 @@ internal class MapRuntime(
         loadingImage = null
     }
 
-    private fun recognize() {
+    private fun cancelRecognition() {
         recognitionToken = null
         recognition?.cancel()
-        recognizedDone = source == null || catalog.none { it.directory != null }
-        val live = source ?: return
-        if (recognizedDone || !live.geometryTrusted) { recognizedDone = true; return }
+        recognition = null
+        recognizedDone = true
+    }
+
+    private fun recognize() {
+        cancelRecognition()
+        val live = source
+        val snapshot = library
+        if (closed || committing || live == null || !live.geometryTrusted || live.info != game.info ||
+            candidates.isEmpty() || !snapshot.isCurrent()) return
+        val battle = epoch
+        val settled = game.battleClosed
+        // Keep the existing strict results-screen behavior, without starting a fallback there.
+        val identity = MapIdentity(isCurrent = snapshot.isCurrent)
+        val evaluate = match ?: if (settled) identity::matchStrict else identity::match
+        recognizedDone = false
         val token = Any()
         recognitionToken = token
-        val available = catalog
+        val index = candidates
+        val available = index.values.toList()
         recognition = scope.launch {
-            val result = try { withContext(Dispatchers.IO) { match(live.compressed, available) } }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
-            if (recognitionToken !== token || source !== live || closed) return@launch
-            recognized = result
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    if (snapshot.isCurrent()) evaluate(live.compressed, available) else null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (recognitionToken !== token || source !== live || game.map !== live || game.info != live.info ||
+                epoch != battle || game.battleClosed != settled || candidates !== index || closed) return@launch
+            recognized = result?.takeIf { snapshot.isCurrent() && index[it.scene] == it }
             recognizedDone = true
-            if (result != null) known[result.scene] = KnownMap(live.info,
-                game.objects?.takeIf { it.info == live.info && now() - it.received in 0..2000 }?.rows)
+            recognized?.let { entry ->
+                known[entry.scene] = KnownMap(live.info,
+                    game.objects?.takeIf { it.info == live.info && now() - it.received in 0..2000 }?.rows)
+            }
             refresh()
         }
     }
@@ -483,7 +528,7 @@ internal class MapRuntime(
         val readyTarget = target.takeIf { image != null }
         val gameRelated = live?.geometryTrusted == true && (readyTarget == null && !local ||
             readyTarget != null && sourceEntry != null && (readyTarget.scene == sourceEntry.scene ||
-                readyTarget.scene == sourceEntry.area?.pairedScene))
+                readyTarget == pairOf(sourceEntry)))
         val ownGeometry = if (gameRelated && readyTarget != null) known[readyTarget.scene]?.geometry else null
         val bounds = if (readyTarget?.area != null) ownGeometry?.bounds() ?: readyTarget.area.bounds() else null
         val sourceBounds = live?.takeIf { it.geometryTrusted }?.info?.bounds()

@@ -40,4 +40,5 @@
 - 玩家目录与同帧 `Snapshot.players` 逐项对应，只排序筛选结果。换图不等于换局，不把旧帧投到新图。
 - 8111 和数据链独立重连。地图更新须先确认、校验通过后原子启用，失败保留旧库。
 - 本机回归：`./gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。实包用例需设置 `WT_MAP_ZIP`。
-- 当前正式版 `1.0.1` 使用 `versionCode = 7`，可覆盖 v1.0.0。外部签名用 `tools/Sign-Release.ps1`，私钥留在仓库外；不提交 `dist/`、真实连接资料或口令。示例在 `release-assets/examples/`，用 `ReleaseExampleTest` 验证。构建发布见 `README.md`，安装配置见 `首次使用.md`。
+- 当前正式版 `1.0.2` 使用 `versionCode = 8`，可覆盖 1.0.0 和 1.0.1。外部签名用 `tools/Sign-Release.ps1`，私钥留在仓库外。不提交 `dist/`、真实连接资料或口令。示例在 `release-assets/examples/`，用 `ReleaseExampleTest` 验证。安装配置见 `首次使用.md`。
+- 每次更新都在根目录 `更新日志.md` 顶部补充面向用户的说明，保留历史条目。写清新增或修复了什么、谁会受影响、从哪里操作、怎么确认生效。发版时标明版本、升级方式、附件选择和已知限制，同步 `README.md`、`首次使用.md` 及示例说明的版本和入口。

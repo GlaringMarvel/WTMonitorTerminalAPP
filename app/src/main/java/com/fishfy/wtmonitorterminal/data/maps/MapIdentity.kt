@@ -1,6 +1,7 @@
 package com.fishfy.wtmonitorterminal.data.maps
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
@@ -13,95 +14,168 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.LinkedHashMap
 import kotlin.math.max
 import kotlin.math.sqrt
 
 /** Conservative visual identity matching for already-installed maps only. */
-internal class MapIdentity {
-    /**
-     * Return a map only when exactly one installed catalog entry has a reliable identity match.
-     * The caller owns the IO dispatcher. Visual sampling is capped at a 512px long side; alpha
-     * is verified in bounded strips before accepting a downsampled PNG. Cache keys are content hashes.
-     */
-    suspend fun match(bytes: ByteArray, catalog: List<LibraryMap>): LibraryMap? {
+internal class MapIdentity(
+    private val isCurrent: () -> Boolean = { true },
+    private val onCompare: ((LibraryMap) -> Unit)? = null
+) {
+    /** Both entry points use the same strict scan. The caller owns the IO dispatcher. */
+    suspend fun match(bytes: ByteArray, catalog: List<LibraryMap>) = scan(bytes, catalog, allowFallback = true)
+
+    suspend fun matchStrict(bytes: ByteArray, catalog: List<LibraryMap>) = scan(bytes, catalog, allowFallback = false)
+
+    private class Candidate(val entry: LibraryMap, val file: File, val initial: BasicFileAttributes) {
+        fun unchanged(): Boolean {
+            val now = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+            return now.isRegularFile && now.fileKey() == initial.fileKey() && now.size() == initial.size() &&
+                now.lastModifiedTime() == initial.lastModifiedTime()
+        }
+    }
+
+    private class Reference(val candidate: Candidate, val hash: String)
+
+    private suspend fun scan(bytes: ByteArray, catalog: List<LibraryMap>, allowFallback: Boolean): LibraryMap? {
         val context = currentCoroutineContext()
         context.ensureActive()
-        if (bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES) return null
-        val sourceHash = sha256(bytes, context::ensureActive)
-        if (rejected(sourceHash)) return null
-        val source = cached(sourceHash)?.takeIf { it.fine != null } ?: try {
-            decode(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), { bytes.inputStream() }, context::ensureActive)
+        if (bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES || catalog.isEmpty() || !isCurrent()) return null
+        return try {
+            search(bytes, catalog, allowFallback, context::ensureActive)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: IOException) {
+            null // A failed read or replacement invalidates the whole uniqueness check.
+        } catch (_: SecurityException) {
             null
         } catch (_: IllegalArgumentException) {
-            null
-        } ?: return null
-        // ByteArray is normally immutable once published by GameClient, but do not cache or return
-        // an answer if a caller mutates it while the native decoder is running.
-        context.ensureActive()
-        if (sourceHash != sha256(bytes, context::ensureActive)) return null
-        cache(sourceHash, source)
-
-        // A low-contrast source cannot qualify for visual matching. As the library grows,
-        // avoid decoding unrelated maps; only equal-length files could have identical bytes.
-        val exactOnly = source.texture < MIN_VISUAL_TEXTURE
-        val seen = hashSetOf<String>()
-        var match: Pair<LibraryMap, String>? = null
-        for (entry in catalog) {
-            context.ensureActive()
-            val directory = entry.directory ?: continue
-            val base = directory.resolve("base.png")
-            val fingerprint = try {
-                if (!seen.add(directory.canonicalPath) || !base.isFile) continue
-                val length = base.length()
-                if (length !in 1L..MAX_IMAGE_BYTES || (exactOnly && length != bytes.size.toLong())) continue
-                sha256(base, context::ensureActive)
-            } catch (_: IOException) {
-                continue
-            } catch (_: SecurityException) {
-                continue
-            }
-            // The source already passed format, dimensions, opacity and minimum texture checks.
-            // Only different bytes need visual comparison. Never return the first exact hit:
-            // another directory may contain the same map, including a re-encoded copy.
-            if (fingerprint != sourceHash) {
-                if (exactOnly || rejected(fingerprint)) continue
-                val candidate = cached(fingerprint) ?: fileSummary(base, fingerprint, context::ensureActive)
-                    ?: continue
-                if (!passesCoarseFilter(source, candidate)) continue
-                val detailed = candidate.takeIf { it.fine != null }
-                    ?: fileSummary(base, fingerprint, context::ensureActive) ?: continue
-                if (!visuallyMatches(source, detailed, context::ensureActive)) continue
-            }
-            context.ensureActive()
-            if (match != null) return null
-            match = entry to fingerprint
-        }
-        context.ensureActive()
-        val (entry, fingerprint) = match ?: return null
-        return try {
-            entry.takeIf { sha256(entry.directory!!.resolve("base.png"), context::ensureActive) == fingerprint }
-        } catch (_: IOException) {
-            null
-        } catch (_: SecurityException) {
             null
         }
     }
 
-    private fun fileSummary(file: File, fingerprint: String, checkCancelled: () -> Unit): Summary? = try {
-        val value = decode(ImageDecoder.createSource(file), { file.inputStream() }, checkCancelled)
-        // An update between the streaming hash and native decode must never be cached under
-        // the earlier content's fingerprint.
-        if (sha256(file, checkCancelled) == fingerprint) {
-            cache(fingerprint, value)
-            value
-        } else null
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        null
+    // Only an initially absent file can be skipped. I/O failures and later disappearances
+    // invalidate the scan. File metadata detects changes, never a cache hit.
+    private fun installed(catalog: List<LibraryMap>, checkCancelled: () -> Unit): List<Candidate> {
+        val seen = hashSetOf<String>()
+        return catalog.mapNotNull { entry ->
+            checkCancelled()
+            val dir = entry.directory ?: return@mapNotNull null
+            if (!seen.add(dir.canonicalPath)) return@mapNotNull null
+            val file = dir.resolve("base.png")
+            val attributes = try {
+                Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+            } catch (_: NoSuchFileException) {
+                return@mapNotNull null
+            }
+            if (!attributes.isRegularFile || attributes.size() !in 1L..MAX_IMAGE_BYTES) return@mapNotNull null
+            Candidate(entry, file, attributes)
+        }
+    }
+
+    private fun search(bytes: ByteArray, catalog: List<LibraryMap>, allowFallback: Boolean,
+                       checkCancelled: () -> Unit): LibraryMap? {
+        val sourceHash = sha256(bytes, checkCancelled)
+        if (rejected(sourceHash)) return null
+        val source = cached(sourceHash)?.takeIf { it.fine != null }
+            ?: decode(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), { bytes.inputStream() }, checkCancelled)
+            ?: return null
+        if (sourceHash != sha256(bytes, checkCancelled)) return null
+        cache(sourceHash, source)
+
+        val files = installed(catalog, checkCancelled)
+        if (files.isEmpty()) return null
+        fun unchanged(): Boolean = files.all {
+            checkCancelled()
+            it.unchanged()
+        }
+        val exactOnly = source.texture < MIN_VISUAL_TEXTURE
+        val references = mutableListOf<Reference>()
+        var hit: Reference? = null
+        for (candidate in files) {
+            checkCancelled()
+            if (!isCurrent()) return null
+            if (exactOnly && candidate.initial.size() != bytes.size.toLong()) continue
+            val ref = Reference(candidate, sha256(candidate.file, checkCancelled))
+            if (ref.hash != sourceHash) {
+                if (exactOnly || rejected(ref.hash)) continue
+                val summary = cached(ref.hash) ?: fileSummary(ref, checkCancelled) ?: continue
+                if (!sameAspect(source, summary)) continue
+                if (allowFallback) references.add(ref)
+                if (!passesCoarseFilter(source, summary)) continue
+                val detailed = summary.takeIf { it.fine != null } ?: fileSummary(ref, checkCancelled) ?: return null
+                if (!visuallyMatches(source, detailed, checkCancelled)) continue
+            }
+            // Exact bytes and a visually matching re-encoding in different directories conflict.
+            if (hit != null) return null
+            hit = ref
+        }
+        checkCancelled()
+        if (hit == null) {
+            if (!allowFallback || !isCurrent() || !unchanged()) return null
+            if (sha256(bytes, checkCancelled) != sourceHash) return null
+            // The low-texture fast path considered only equal lengths. Restore the complete
+            // snapshot here, including other encodings, without relaxing the strict threshold.
+            if (exactOnly) for (candidate in files) {
+                checkCancelled()
+                if (!isCurrent()) return null
+                val hash = sha256(candidate.file, checkCancelled)
+                if (hash == sourceHash) return null // changed after the exact-only scan
+                if (!rejected(hash)) references.add(Reference(candidate, hash))
+            }
+            hit = fallback(source, references, checkCancelled) ?: return null
+        }
+        if (!unchanged() || sha256(hit.candidate.file, checkCancelled) != hit.hash ||
+            sha256(bytes, checkCancelled) != sourceHash) return null
+        checkCancelled()
+        return hit.candidate.entry.takeIf { isCurrent() }
+    }
+
+    private fun fallback(source: Summary, references: List<Reference>, checkCancelled: () -> Unit): Reference? {
+        if (references.isEmpty()) return null
+        // Process available fine samples before new decodes can evict them. Score in the
+        // original catalog order so cache state cannot affect the winner in a tie.
+        val warm = synchronized(CACHE_LOCK) { FINE_CACHE.keys.toSet() + GRAY_CACHE.keys }
+        val scores = MutableList<MapVisualMatch.Score?>(references.size) { null }
+        val query by lazy(LazyThreadSafetyMode.NONE) {
+            MapVisualMatch.gray(requireNotNull(source.fine), checkCancelled)
+        }
+        for (pass in listOf(true, false)) for ((index, ref) in references.withIndex()) {
+            checkCancelled()
+            if ((ref.hash in warm) != pass) continue
+            if (!isCurrent()) return null
+            val summary = cached(ref.hash) ?: fileSummary(ref, checkCancelled) ?: continue
+            if (!sameAspect(source, summary)) continue
+            val gray = synchronized(CACHE_LOCK) { GRAY_CACHE[ref.hash] } ?: run {
+                val fine = summary.fine ?: fileSummary(ref, checkCancelled)?.fine ?: return null
+                MapVisualMatch.gray(fine, checkCancelled).also { cacheGray(ref.hash, it) }
+            }
+            onCompare?.invoke(ref.candidate.entry)
+            scores[index] = MapVisualMatch.compare(query, gray, source.coarse, summary.coarse, checkCancelled)
+        }
+        return MapVisualMatch.winner(scores)?.let { references[it] }
+    }
+
+    private fun fileSummary(ref: Reference, checkCancelled: () -> Unit): Summary? {
+        val file = ref.candidate.file
+        val value = try {
+            decode(ImageDecoder.createSource(file), { file.inputStream() }, checkCancelled)
+        } catch (failure: ImageDecoder.DecodeException) {
+            if (failure.error == ImageDecoder.DecodeException.SOURCE_EXCEPTION) throw failure
+            null
+        } catch (_: java.io.EOFException) {
+            null // truncated PNG header
+        } catch (_: IllegalArgumentException) {
+            null // explicitly unsupported format, dimensions or animation
+        }
+        if (sha256(file, checkCancelled) != ref.hash) throw IOException("Map changed during decode")
+        cache(ref.hash, value)
+        return value
     }
 
     private fun decode(
@@ -113,6 +187,7 @@ internal class MapIdentity {
         var fine: Bitmap? = null
         var sourceWidth = 0
         var sourceHeight = 0
+        var png = false
         var hasAlpha = false
         return try {
             decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
@@ -124,7 +199,8 @@ internal class MapIdentity {
                 require(!info.isAnimated && (info.mimeType == "image/jpeg" || info.mimeType == "image/png"))
                 require(width >= MIN_IMAGE_SIDE && height >= MIN_IMAGE_SIDE)
                 require(width <= MAX_IMAGE_SIDE && height <= MAX_IMAGE_SIDE)
-                if (info.mimeType == "image/png") hasAlpha = open().use { pngHasAlpha(it, checkCancelled) }
+                png = info.mimeType == "image/png"
+                if (png) hasAlpha = open().use { pngHasAlpha(it, checkCancelled) }
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.isMutableRequired = false
                 decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
@@ -139,10 +215,14 @@ internal class MapIdentity {
             checkCancelled()
             val image = requireNotNull(decoded)
             if (hasAlpha && !isOpaque(image, checkCancelled)) return null
-            if (hasAlpha && max(sourceWidth, sourceHeight) > SAMPLE_SIDE &&
-                !opaqueBeforeSampling(open, checkCancelled)) return null
-            fine = Bitmap.createScaledBitmap(image, FINE_SIDE, FINE_SIDE, true)
-            val fineRgb = rgbBytes(fine, checkCancelled)
+            val fineRgb = if (png && max(sourceWidth, sourceHeight) > SAMPLE_SIDE) {
+                pngAreaSample(open, sourceWidth, sourceHeight, checkCancelled) ?: return null
+            } else if (image.width > FINE_SIDE || image.height > FINE_SIDE) {
+                fine = Bitmap.createScaledBitmap(image, FINE_SIDE, FINE_SIDE, true)
+                rgbBytes(fine, checkCancelled)
+            } else {
+                rgbBytes(image, checkCancelled)
+            }
             val coarseRgb = coarseRgb(fineRgb, checkCancelled)
             val texture = texture(fineRgb, checkCancelled)
             // Exclude near-flat placeholders even for identical bytes. This minimum is
@@ -178,26 +258,60 @@ internal class MapIdentity {
         return output
     }
 
-    // One transparent pixel may disappear entirely when ImageDecoder samples a large PNG. Do not
-    // reject every RGBA file: many real maps carry an entirely opaque alpha channel.
+    // PNG subsampling can pick isolated pixels where a scaled JPEG decoder averages a region.
+    // Average the original pixels in bounded strips, checking alpha before it can disappear.
     @Suppress("DEPRECATION") // The one-argument overload requires API 31; we also support API 30.
-    private fun opaqueBeforeSampling(open: () -> InputStream, checkCancelled: () -> Unit): Boolean {
+    private fun pngAreaSample(open: () -> InputStream, width: Int, height: Int,
+                              checkCancelled: () -> Unit): ByteArray? {
         checkCancelled()
-        val decoder = open().use { BitmapRegionDecoder.newInstance(it, false) } ?: return false
+        val decoder = open().use { BitmapRegionDecoder.newInstance(it, false) } ?: return null
         try {
-            val width = decoder.width
-            val height = decoder.height
-            if (width !in MIN_IMAGE_SIDE..MAX_IMAGE_SIDE || height !in MIN_IMAGE_SIDE..MAX_IMAGE_SIDE) return false
+            if (decoder.width != width || decoder.height != height) return null
+            val rgb = ByteArray(FINE_SIDE * FINE_SIDE * 3)
+            val row = IntArray(width)
+            val sums = IntArray(FINE_SIDE * 3)
+            val options = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+            }
             val rows = MAX_STRIP_PIXELS / width
-            for (y in 0 until height step rows) {
+            var top = 0
+            var destY = 0
+            for (start in 0 until height step rows) {
                 checkCancelled()
-                val rect = Rect(0, y, width, minOf(height, y + rows))
-                val strip = decoder.decodeRegion(rect, null) ?: return false
+                val rect = Rect(0, start, width, minOf(height, start + rows))
+                val strip = decoder.decodeRegion(rect, options) ?: return null
                 try {
-                    if (!isOpaque(strip, checkCancelled)) return false
+                    for (y in start until rect.bottom) {
+                        if (y and 15 == 0) checkCancelled()
+                        strip.getPixels(row, 0, width, 0, y - start, width, 1)
+                        val bottom = (destY + 1) * height / FINE_SIDE
+                        var left = 0
+                        for (dx in 0 until FINE_SIDE) {
+                            val right = (dx + 1) * width / FINE_SIDE
+                            val i = dx * 3
+                            for (x in left until right) {
+                                val color = row[x]
+                                if (color ushr 24 != 255) return null
+                                sums[i] += (color ushr 16) and 255
+                                sums[i + 1] += (color ushr 8) and 255
+                                sums[i + 2] += color and 255
+                            }
+                            if (y + 1 == bottom) {
+                                val n = (bottom - top) * (right - left)
+                                for (c in i..i + 2) rgb[destY * sums.size + c] = ((sums[c] + n / 2) / n).toByte()
+                            }
+                            left = right
+                        }
+                        if (y + 1 == bottom) {
+                            sums.fill(0)
+                            top = bottom
+                            destY++
+                        }
+                    }
                 } finally { strip.recycle() }
             }
-            return true
+            return rgb
         } finally { decoder.recycle() }
     }
 
@@ -242,8 +356,9 @@ internal class MapIdentity {
         return sqrt((sumSquares / count - (sum / count) * (sum / count)).coerceAtLeast(0.0))
     }
 
+    private fun sameAspect(a: Summary, b: Summary) = a.width.toLong() * b.height == b.width.toLong() * a.height
+
     private fun passesCoarseFilter(a: Summary, b: Summary): Boolean {
-        if (a.width.toLong() * b.height != b.width.toLong() * a.height) return false
         if (minOf(a.texture, b.texture) < MIN_VISUAL_TEXTURE) return false
         return meanAbsoluteDifference(a.coarse, b.coarse) <= COARSE_MEAN_LIMIT
     }
@@ -374,10 +489,18 @@ internal class MapIdentity {
             val eldest = CACHE.keys.first()
             CACHE.remove(eldest)
             FINE_CACHE.remove(eldest)
+            GRAY_CACHE.remove(eldest)
         }
         value?.fine?.let { FINE_CACHE[hash] = it }
         if (FINE_CACHE.size > MAX_FINE_ENTRIES) FINE_CACHE.remove(FINE_CACHE.keys.first())
     }
+
+    private fun cacheGray(hash: String, gray: ByteArray) = synchronized(CACHE_LOCK) {
+        GRAY_CACHE[hash] = gray
+        if (GRAY_CACHE.size > MAX_GRAY_ENTRIES) GRAY_CACHE.remove(GRAY_CACHE.keys.first())
+    }
+
+    internal fun grayBytesForTests() = synchronized(CACHE_LOCK) { GRAY_CACHE.size * MapVisualMatch.GRAY_BYTES }
 
     internal fun cacheUsageForTests() = synchronized(CACHE_LOCK) {
         CACHE.values.sumOf { it?.coarse?.size ?: 0 } to FINE_CACHE.values.sumOf { it.size }
@@ -386,6 +509,7 @@ internal class MapIdentity {
     internal fun clearCacheForTests() = synchronized(CACHE_LOCK) {
         CACHE.clear()
         FINE_CACHE.clear()
+        GRAY_CACHE.clear()
     }
 
     companion object {
@@ -408,9 +532,11 @@ internal class MapIdentity {
         private const val BLOCK_MEAN_LIMIT = 5.0
         private const val MAX_COARSE_ENTRIES = 2 * 1024 * 1024 / (COARSE_SIDE * COARSE_SIDE * 3)
         private const val MAX_FINE_ENTRIES = 8 * 1024 * 1024 / (FINE_SIDE * FINE_SIDE * 3)
+        private const val MAX_GRAY_ENTRIES = 3 * 1024 * 1024 / MapVisualMatch.GRAY_BYTES
         private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
         private val CACHE_LOCK = Any()
         private val CACHE = LinkedHashMap<String, Summary?>(32, 0.75f, true)
         private val FINE_CACHE = LinkedHashMap<String, ByteArray>(32, 0.75f, true)
+        private val GRAY_CACHE = LinkedHashMap<String, ByteArray>(32, 0.75f, true)
     }
 }

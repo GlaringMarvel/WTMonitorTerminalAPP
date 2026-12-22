@@ -18,6 +18,14 @@ data class LibraryMap(
         aliases.any { it.contains(query, true) }
 }
 
+// 浏览和手选保留完整目录。自动识别与配对只用本次生效索引和已安装目录的交集。
+internal fun MapLibraryState.recognitionCandidates(): Map<String, LibraryMap> {
+    val index = areas.associateBy { it.scene }
+    return catalog.filter { map ->
+        map.directory?.name == map.scene && map.area != null && map.area == index[map.scene]
+    }.associateBy { it.scene }
+}
+
 // 已安装的实际目录才可打开。索引独有的条目保留供查询，排在已安装地图后面。
 internal fun mapCatalog(root: File?, areas: List<MapArea>): List<LibraryMap> {
     val installed = root?.listFiles().orEmpty().filter { it.isDirectory && it.resolve("base.png").isFile }

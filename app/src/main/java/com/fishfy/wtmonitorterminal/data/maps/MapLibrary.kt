@@ -39,7 +39,8 @@ data class MapLibraryState(
     val message: String? = null,
     val error: String? = null,
     val resourceVersion: Long? = null,
-    val update: MapUpdatePreview? = null
+    val update: MapUpdatePreview? = null,
+    internal val isCurrent: () -> Boolean = { true }
 ) {
     val mapCount get() = catalog.count { it.directory != null }
     val busy get() = phase != MapImportPhase.IDLE
@@ -101,8 +102,14 @@ class MapLibrary(context: Context, private val scope: CoroutineScope) {
 
     private fun snapshot(): MapLibraryState {
         val areas = store.index()
-        return MapLibraryState(loading = false, areas = areas, catalog = mapCatalog(store.maps(), areas),
-            resourceVersion = store.resourceVersion())
+        val catalog = mapCatalog(store.maps(), areas)
+        // A matching job can finish before the main-thread collector sees COMMITTING
+        // or the replacement catalog. Check the publisher's current state as well.
+        return MapLibraryState(loading = false, areas = areas, catalog = catalog,
+            resourceVersion = store.resourceVersion(), isCurrent = {
+                val active = current.value
+                active.phase != MapImportPhase.COMMITTING && active.catalog === catalog
+            })
     }
 
     fun checkUpdate(url: String) {

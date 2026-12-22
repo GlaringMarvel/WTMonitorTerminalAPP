@@ -1,4 +1,4 @@
-战雷战术终端 1.0.1 连接资料示例
+战雷战术终端 1.0.2 连接资料示例
 
 本 ZIP 解压后含 connection.example.json、full-config.example.json 和本说明。
 示例不是可用连接。heartbeat.example.invalid 为保留的不可用地址，32 位全零密钥仅为占位，不含任何真实主机、账户或本机资料。

@@ -135,11 +135,16 @@ class P6LibraryTest {
                 until { runtime.state.value.manualSelection && runtime.state.value.image != null }
                 val original = runtime.state.value
                 assertEquals(Color.RED, original.image!!.getPixel(0, 0))
+                val published = library.state.value
+                assertTrue(published.isCurrent())
                 source.publish(11, 125, Color.RED)
                 check(library, source)
                 assertEquals(1, library.state.value.update!!.changedCount)
                 assertEquals(10L, library.state.value.resourceVersion)
+                assertTrue(published.isCurrent())
                 commit(library)
+                assertFalse(published.isCurrent())
+                assertTrue(library.state.value.isCurrent())
                 val area = library.state.value.areas.single()
                 assertEquals(125.0, area.left, 0.0)
                 until { runtime.state.value.targetBounds == area.bounds() }
@@ -192,6 +197,7 @@ class P6LibraryTest {
                 check(library, source)
                 commit(library)
                 val original = store.maps()
+                val published = library.state.value
                 source.publish(2, 15, Color.BLUE)
                 source.waitFor = "maps/sample/base.png"
                 check(library, source)
@@ -202,6 +208,7 @@ class P6LibraryTest {
                 until { !library.state.value.busy }
                 assertEquals("已取消地图更新", library.state.value.message)
                 assertEquals(original, store.maps())
+                assertTrue(published.isCurrent())
                 assertEquals(1L, store.resourceVersion())
                 assertEquals(1, store.root.listFiles().orEmpty().count { it.isDirectory })
                 source.visits.clear()
