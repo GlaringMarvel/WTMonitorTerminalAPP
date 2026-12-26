@@ -149,7 +149,7 @@ class TerminalModel(app: Application) : AndroidViewModel(app) {
                 // Each new Session starts at zero; its first sequence may match the previous one.
                 val streamBase = mapRuntime.directory.stream + 1L
                 currentLink.value = mapRuntime.updateLink(LinkStatus(label = "正在连接", active = true))
-                Session(cfg, settings.clientId).run { report ->
+                Session(cfg, settings.clientId, nick = { nickname }).run { report ->
                     withContext(Dispatchers.Main.immediate) {
                         if (r != requests.link.value) return@withContext
                         if (!report.active) requests.permanentRefusal(r)
@@ -161,6 +161,7 @@ class TerminalModel(app: Application) : AndroidViewModel(app) {
                             lastLinkLog = now
                             val matched = frame != null && identify(frame.players, nickname).me != null
                             Log.i("TerminalP2", "link hb=${report.heartbeat} full=${report.full} fb=${report.fallback} " +
+                                "proto=${report.protocol} lz4=${report.lz4} " +
                                 "seq=${frame?.seq} frames=${report.count} rate=${report.rate} " +
                                 "players=${frame?.players?.size ?: 0} matched=$matched ${report.label} ${report.problem}")
                         }

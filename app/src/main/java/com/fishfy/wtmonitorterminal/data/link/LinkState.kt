@@ -19,7 +19,9 @@ data class LinkStatus(
     val ping: Long? = null, val server: Int? = null, val fallback: Boolean = false,
     val stale: Boolean = false, val age: Long? = null, val count: Long = 0, val rate: Int = 0,
     val bytesPerSecond: Long = 0, val snapshot: Snapshot? = null, val problem: String = "",
-    val closingFallback: Boolean = false, val stream: Long = 0
+    val closingFallback: Boolean = false, val stream: Long = 0,
+    /** 当前协商的下游协议版本（2/3）；0 = 尚未完成心跳握手。 */
+    val protocol: Int = 0, val lz4: Boolean = false
 ) {
     val full get() = server != null && !stale && snapshot?.fallback == false
     val short get() = when {

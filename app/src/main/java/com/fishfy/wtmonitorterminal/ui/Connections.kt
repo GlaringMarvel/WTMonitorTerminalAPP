@@ -166,7 +166,10 @@ fun LinkPage(terminal: TerminalModel, back: () -> Unit, requestLan: () -> Unit) 
             val latency = status.ping?.let { "$it ms" } ?: if (status.heartbeat) "已连接" else "离线"
             val server = status.server?.let { "数据口 #$it" } ?: if (status.fallback) "降级" else "等待数据"
             val seq = status.snapshot?.seq?.toString() ?: "—"
-            Hint("心跳 $latency · $server · ${status.bytesPerSecond / 1024} KB/s\n已收 ${status.count} 帧 · ${status.rate} 帧/秒 · 序号 $seq")
+            val link = if (status.protocol > 0) {
+                " · 协议 v${status.protocol}" + if (status.lz4) " LZ4" else ""
+            } else ""
+            Hint("心跳 $latency · $server$link · ${status.bytesPerSecond / 1024} KB/s\n已收 ${status.count} 帧 · ${status.rate} 帧/秒 · 序号 $seq")
             if (status.closingFallback) Hint("等待后端确认关闭降级流")
             if (status.active && status.problem.isNotBlank()) ErrorLine(status.problem)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

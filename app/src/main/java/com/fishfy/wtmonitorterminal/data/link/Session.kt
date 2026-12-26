@@ -21,6 +21,7 @@ private fun message(e: Exception): String = when (e) {
 internal class Session(
     private val config: LinkConfig,
     private val cid: String,
+    private val nick: () -> String = { "" },
     private val endpoint: (String, Int) -> InetSocketAddress = ::InetSocketAddress
 ) {
     private val events = Channel<Pair<Connections, Event>>(capacity = 32)
@@ -51,8 +52,16 @@ internal class Session(
     private var rate = 0
     private var bps = 0L
     private var lastReport = 0L
+    // 协议协商状态：优先 v3+LZ4；旧 Hub 回 BadVersion 时降级 v2 重连。
+    private var version = VERSION_V3
+    private var lz4Offer = true
+    private var lz4 = false
+    private var announcedNick = ""
+    private var offeredNick = ""
     @Volatile var latest: Snapshot? = null
         private set
+
+    private fun currentNick() = nick().trim()
 
     suspend fun run(publish: suspend (LinkStatus) -> Unit) = withContext(Dispatchers.IO) {
         try {
@@ -132,7 +141,11 @@ internal class Session(
             timers.graceEnd = null
         }
         if (heartbeat == null && now >= retryAt) {
-            heartbeat = start(scope) { emit -> heartbeat(config, cid, emit) }
+            val offered = version
+            val offeredLz4 = offered == VERSION_V3 && lz4Offer
+            offeredNick = currentNick()
+            val helloNick = offeredNick
+            heartbeat = start(scope) { emit -> heartbeat(config, cid, offered, offeredLz4, helloNick, emit) }
         }
         val peer = writer ?: return
         if (timers.heartbeatExpired(now)) throw SocketTimeoutException()
@@ -140,35 +153,55 @@ internal class Session(
             peer.send(PING, "t0=${System.nanoTime()}")
             pingAt = now + interval
         }
+        // 昵称变化时用 Stats 上报；Hub 会切换玩家房间、重置 revCache 并下发关键帧。
+        val current = currentNick()
+        if (current.isNotEmpty()) {
+            val encoded = encodeNick(current)
+            if (encoded != announcedNick) {
+                peer.send(STATS, "nick=$encoded")
+                announcedNick = encoded
+            }
+        }
         if (server != null) return
         if (data == null && servers.isNotEmpty() && now >= probeAt) {
             val list = servers
             val session = sid
             val currentToken = token
             val preferred = previous ?: config.preferredServer
-            data = start(scope) { emit -> stream(list, preferred, session, currentToken, emit) }
+            val protocolVersion = version
+            val dataLz4 = version == VERSION_V3 && lz4
+            data = start(scope) { emit ->
+                stream(list, preferred, session, currentToken, protocolVersion, dataLz4, emit)
+            }
         }
         if (data == null && fallbackDecoder == null && timers.closeEnd == null) {
-            fallbackDecoder = Decoder(true)
+            fallbackDecoder = Decoder(true, version)
             peer.send(FB_ON)
         }
     }
 
     private fun welcome(event: Welcome) {
         val f = event.fields
-        if (f.getValue("v").toInt() != VERSION) throw Refused(1)
+        val accepted = f.getValue("v").toInt()
+        if (accepted != VERSION_V2 && accepted != VERSION_V3 || accepted > version) throw Refused(1)
         val newSid = f.getValue("sid")
         val newToken = f.getValue("tok")
         val hb = f.getValue("hb").toInt()
         f.getValue("ttl").toLong()
         require(newSid.isNotBlank() && newToken.isNotBlank() && hb in 200..2000)
         servers = parseServers(f["srv"].orEmpty())
-        if (sid != newSid || timers.graceExpired(monotonic())) {
+        val nextLz4 = accepted == VERSION_V3 && lz4Offer && f["lz4"] == "1"
+        val negotiatedChanged = accepted != version || nextLz4 != lz4
+        if (sid != newSid || negotiatedChanged || timers.graceExpired(monotonic())) {
             closeData()
             previous = null
         }
         sid = newSid
         token = newToken
+        // 以 Welcome 回显为准：v3 可能不带 lz4=1（服务器未开启压缩）。
+        version = accepted
+        lz4 = nextLz4
+        announcedNick = if (offeredNick.isEmpty()) "" else encodeNick(offeredNick)
         writer = event.peer
         interval = hb
         retries = 0
@@ -232,6 +265,32 @@ internal class Session(
     }
 
     private fun loseHeartbeat(error: Exception) {
+        // 旧 Hub 不认识 v=3：Bye code=1 只表示版本不支持，降级 v2 后立即重试。
+        if (error is Refused && error.code == 1 && version == VERSION_V3) {
+            version = VERSION_V2
+            lz4Offer = false
+            lz4 = false
+            heartbeat?.close()
+            heartbeat = null
+            writer = null
+            ping = null
+            fallback = false
+            fallbackDecoder = null
+            announcedNick = ""
+            offeredNick = ""
+            closeData()
+            sid = ""
+            token = ""
+            servers = emptyList()
+            previous = null
+            retries = 0
+            val now = monotonic()
+            timers.lost(now, false)
+            timers.graceEnd = null
+            retryAt = now
+            lastReport = 0
+            return
+        }
         if (error is Refused && error.permanent) throw error
         issue = "心跳 · " + message(error)
         heartbeat?.close()
@@ -274,6 +333,8 @@ internal class Session(
         }
         // The UI retains a frozen last frame. Only 'latest' is eligible for live consumers.
         return LinkStatus(label, true, writer != null, ping, server, fallback, stale, feed.age(now),
-            feed.count, rate, bps, feed.snapshot, issue, timers.closeEnd != null, feed.stream)
+            feed.count, rate, bps, feed.snapshot, issue, timers.closeEnd != null, feed.stream,
+            if (writer != null || server != null) version else 0,
+            lz4 && (writer != null || server != null))
     }
 }

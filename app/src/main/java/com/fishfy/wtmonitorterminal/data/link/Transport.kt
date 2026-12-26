@@ -84,24 +84,43 @@ internal class Data(val frame: Snapshot, val server: Int) : Event
 internal class Failure(val error: Exception) : Event
 internal data object Starting : Event
 
-internal suspend fun Connections.heartbeat(config: LinkConfig, cid: String, emit: suspend (Event) -> Unit) {
+internal suspend fun Connections.heartbeat(
+    config: LinkConfig, cid: String, version: Int, lz4: Boolean, nick: String, emit: suspend (Event) -> Unit
+) {
     val deadline = monotonic() + 3000
     val peer = open(config.host, config.port, deadline, BYE)
-    peer.send(HELLO, "v=$VERSION key=${config.key} cid=$cid")
+    val hello = buildString {
+        append("v=").append(version)
+        append(" key=").append(config.key)
+        append(" cid=").append(cid)
+        // lz4 只在 v3 协商；nick 用 RFC 3986 百分号编码（空格=%20，字面 + 原样）。
+        if (version == VERSION_V3 && lz4) append(" lz4=1")
+        if (nick.isNotBlank()) append(" nick=").append(encodeNick(nick))
+    }
+    peer.send(HELLO, hello)
     emit(Welcome(peer, peer.receive(deadline, WELCOME).fields()))
     while (true) emit(Control(peer.receive(monotonic() + HEARTBEAT_MS, PONG, CTRL, META, SNAP)))
 }
 
 private class Probe(val peer: Peer, val server: Server, val latency: Long, val acknowledged: Long)
 
-private fun Connections.probe(server: Server, sid: String, token: String): Probe {
+private fun Connections.probe(server: Server, sid: String, token: String, version: Int, lz4: Boolean): Probe {
     val deadline = monotonic() + 2000
     val peer = open(server.host, server.port, deadline, DBYE)
     try {
         val start = System.nanoTime()
-        peer.send(DHELLO, "v=$VERSION sid=$sid tok=$token srv=${server.id}")
+        val hello = buildString {
+            append("v=").append(version)
+            append(" sid=").append(sid)
+            append(" tok=").append(token)
+            append(" srv=").append(server.id)
+            if (version == VERSION_V3 && lz4) append(" lz4=1")
+        }
+        peer.send(DHELLO, hello)
         val ack = peer.receive(deadline, DACK).fields()
         if (ack["ok"] != "1") throw Refused(ack["code"]?.toIntOrNull() ?: 5)
+        // v3 的 DataAck 追加 v=3（可选 lz4=1）；v2 没有该字段。
+        if (version == VERSION_V3 && ack["v"] != "3") throw Refused(5)
         return Probe(peer, server, System.nanoTime() - start, monotonic())
     } catch (e: Exception) {
         drop(peer)
@@ -119,10 +138,11 @@ private fun Peer.next(decoder: Decoder, last: Snapshot?): Snapshot {
 }
 
 internal suspend fun Connections.stream(
-    servers: List<Server>, preferred: Int?, sid: String, token: String, emit: suspend (Event) -> Unit
+    servers: List<Server>, preferred: Int?, sid: String, token: String,
+    version: Int, lz4: Boolean, emit: suspend (Event) -> Unit
 ) = coroutineScope {
     val attempts = servers.map { server -> async(Dispatchers.IO) {
-        runCatching { probe(server, sid, token) }
+        runCatching { probe(server, sid, token, version, lz4) }
     } }.awaitAll()
     val errors = attempts.mapNotNull { it.exceptionOrNull() }
     errors.filterIsInstance<Refused>().firstOrNull { it.code in 1..3 }?.let { throw it }
@@ -133,12 +153,12 @@ internal suspend fun Connections.stream(
     for (choice in choices) {
         ensureActive()
         var peer = choice.peer
-        val decoder = Decoder()
+        val decoder = Decoder(version = version)
         val first = try {
             emit(Starting)
             if (monotonic() - choice.acknowledged >= 8000) {
                 drop(peer)
-                peer = probe(choice.server, sid, token).peer
+                peer = probe(choice.server, sid, token, version, lz4).peer
             }
             peer.send(DSTART)
             peer.next(decoder, null)

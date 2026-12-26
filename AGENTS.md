@@ -25,6 +25,12 @@
 | 点位、争夺动画、轨迹与残影 | `domain` | `MapMarkers.kt`：`gameMarkers`；`GameTracks.kt`：`update`；`LinkTracks.kt`：`observe` | `MapMarkersTest`、`LinkTracksTest` |
 | 上标、弹药筛选、图标绘制 | `domain` → `ui` | `TargetInfo.kt`：`playerInfo`、`ammoInfo`、`TargetInfo.select`；`MapSymbols.kt`：`MapSymbols.draw` | `P5TargetInfoTest`、`MissileSymbolTest` |
 
+**数据链 v2/v3 协议要点（线格式真值：`D:\Bronya\Desktop\AGY-WIRE-SPEC.md`）**
+
+- `Protocol.kt`：`VERSION_V3` 为优先版本；`Packet.flags` 保存外层帧头标志。`Decoder(fallback, version)` 校验 SNAP 内部头版本并接受 `version=0`（任选，仅测试便利）。v2 实体的行长为陆地 33 B / 空战 45 B / 弹药 34 B；v3 在每条记录末尾追加 `observer_count u8 + confidence_flags u8` → 35/47/36 B，解析到 `Entity.observerCount/confidenceFlags` 与 `Munition.observerCount/confidenceFlags`（v2 为 null），`Snapshot.version` 记录 SNAP 头版本。`feed(packet)` 按 `packet.flags & FRAME_FLAG_LZ4` 逐帧解压 `u32 LE raw_len + 裸 LZ4 block`（`decompressLz4Block`，先校验 `raw_len ∈ 1..262144`）；META 与非 SNAP 帧不得带压缩标志。`Packet.fields()` 只按字面空格切分、跳过连续空格、同名键首次出现生效。`encodeNick` 按 RFC 3986 百分号编码（空格 `%20`，字面 `+` 保留）。
+- `Session.kt` / `Transport.kt`：心跳优先 `Hello v=3 [lz4=1] [nick=…]`；`Welcome` 回显决定 `version`、`lz4`（回 v=2 也接受）。旧 Hub 用 `BYE code=1` 拒绝 v3 时自动降级 v2 立即重连（`loseHeartbeat`），只有 v2 也被拒才永久停止。`DataHello` 的 `v`/`lz4` 必须与 HB 协商一致，v3 的 `DataAck` 必须回 `v=3`；正式流与降级流各用协商版本的独立 `Decoder`。`Session` 的 `nick: () -> String` 由 `TerminalModel` 传入本人昵称，握手带入 `Hello`，变化时发 `Stats` 的 `nick=`，Hub 会切换玩家房间并强制关键帧。`LinkStatus.protocol/lz4` 显示协商结果（`Connections.kt` 的链路提示）。
+- 旧版 v2 字节布局保持兼容，不能单边改动；改动协议时同步 `ProtocolTest`、`SessionTest` 与本文件。
+
 ## 配置与地图资源
 
 | 要改什么 | 文件与入口 | 关键测试 |

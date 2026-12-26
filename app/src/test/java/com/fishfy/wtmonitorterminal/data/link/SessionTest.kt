@@ -18,15 +18,15 @@ import java.net.Socket
 class SessionTest {
     private val loopback = InetAddress.getByName("127.0.0.1")
     private fun listener() = ServerSocket(0, 4, loopback).apply { soTimeout = 11000 }
-    private fun client(port: Int) = Session(
-        LinkConfig("test.invalid", port, "ab".repeat(16), true, 4), newClientId()
+    private fun client(port: Int, nick: () -> String = { "" }) = Session(
+        LinkConfig("test.invalid", port, "ab".repeat(16), true, 4), newClientId(), nick
     ) { _, actual -> InetSocketAddress(loopback, actual) }
 
     private fun OutputStream.packet(packet: Packet) {
         val length = packet.payload.size + 2
         for (i in 0..3) write(length ushr (8 * i))
         write(packet.type)
-        write(0)
+        write(packet.flags)
         write(packet.payload)
         flush()
     }
@@ -87,7 +87,8 @@ class SessionTest {
             withContext(Dispatchers.IO) {
                 hb.accept().use { peer ->
                     val hello = peer.reader().receive(HELLO).fields()
-                    assertEquals("2", hello["v"])
+                    assertEquals("3", hello["v"])
+                    assertEquals("1", hello["lz4"])
                     assertEquals(32, hello["cid"]?.length)
                     peer.getOutputStream().send(BYE, "code=2")
                 }
@@ -232,6 +233,161 @@ class SessionTest {
             } finally {
                 allowAck.complete(Unit)
                 reject.complete(Unit)
+                session.cancelAndJoin()
+                heart.cancelAndJoin()
+                stream.cancelAndJoin()
+            }
+        } }
+    }
+
+    @Test fun v3Lz4SessionDecodesCompressedAndPlainFramesAndReportsNick() = runBlocking {
+        listener().use { hb -> listener().use { data ->
+            val report = MutableStateFlow(LinkStatus())
+            val seen = java.util.Collections.synchronizedList(mutableListOf<Snapshot>())
+            val nick = java.util.concurrent.atomic.AtomicReference("Test Pilot+1")
+            val helloFields = CompletableDeferred<Map<String, String>>()
+            val dhelloFields = CompletableDeferred<Map<String, String>>()
+            val stats = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
+            val session = launch {
+                client(hb.localPort) { nick.get() }.run {
+                    report.value = it
+                    it.snapshot?.let(seen::add)
+                }
+            }
+            val heart = launch(Dispatchers.IO) {
+                hb.accept().use { peer ->
+                    val input = peer.reader()
+                    helloFields.complete(input.receive(HELLO).fields())
+                    val out = peer.getOutputStream()
+                    out.send(WELCOME,
+                        "v=3 sid=s3 tok=t3 ttl=60 hb=300 mode=1 mver=5 srv=4,test.invalid,${data.localPort},1,0 lz4=1")
+                    try {
+                        while (isActive) {
+                            val packet = input.receive(PING, STATS, FB_ON, FB_OFF)
+                            when (packet.type) {
+                                PING -> out.send(PONG, packet.payload.decodeToString())
+                                STATS -> stats.add(packet.fields())
+                                FB_ON -> { }
+                                FB_OFF -> out.send(CTRL, "cmd=fb_off_ack")
+                            }
+                        }
+                    } catch (e: Refused) { assertEquals(0, e.code) }
+                }
+            }
+            val stream = launch(Dispatchers.IO) {
+                data.accept().use { peer ->
+                    val input = peer.reader()
+                    dhelloFields.complete(input.receive(DHELLO).fields())
+                    val out = peer.getOutputStream()
+                    out.send(DACK, "ok=1 code=0 t1=1 mode=1 mver=5 v=3 lz4=1")
+                    input.receive(DSTART)
+                    out.packet(meta("Pilot One"))
+                    val compressed = snap(1, version = 3, observers = 4, confidence = 3)
+                    out.packet(Packet(SNAP, lz4Literal(compressed.payload), FRAME_FLAG_LZ4))
+                    delay(150)
+                    var seq = 2
+                    while (isActive) {
+                        try { out.packet(snap(seq++, version = 3, observers = 2, confidence = 0)) }
+                        catch (_: IOException) { break }
+                        delay(150)
+                    }
+                }
+            }
+            try {
+                withTimeout(8000) {
+                    while (seen.none { it.version == 3 && it.seq == 1L }) delay(20)
+                    while (seen.none { it.version == 3 && it.seq == 2L }) delay(20)
+                }
+                val first = seen.first { it.version == 3 && it.seq == 1L }
+                assertEquals(4, first.players.single().observerCount)
+                assertEquals(3, first.players.single().confidenceFlags)
+                assertEquals("Pilot One", first.players.single().name)
+                val second = seen.first { it.version == 3 && it.seq == 2L }
+                assertEquals(0, second.players.single().confidenceFlags)
+
+                withTimeout(4000) { report.first { it.protocol == 3 && it.lz4 && it.full } }
+                val hello = withTimeout(2000) { helloFields.await() }
+                assertEquals("3", hello["v"])
+                assertEquals("1", hello["lz4"])
+                assertEquals("Test%20Pilot+1", hello["nick"])
+                val dhello = withTimeout(2000) { dhelloFields.await() }
+                assertEquals("3", dhello["v"])
+                assertEquals("1", dhello["lz4"])
+                assertEquals("s3", dhello["sid"])
+
+                nick.set("切换 / 玩家+")
+                val encoded = encodeNick(nick.get())
+                withTimeout(4000) { while (stats.none { it["nick"] == encoded }) delay(20) }
+            } finally {
+                session.cancelAndJoin()
+                heart.cancelAndJoin()
+                stream.cancelAndJoin()
+            }
+        } }
+    }
+
+    @Test fun v3RejectedFallsBackToV2AndDecodesLegacyFrame() = runBlocking {
+        listener().use { hb -> listener().use { data ->
+            val report = MutableStateFlow(LinkStatus())
+            val hellos = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
+            val dhello = CompletableDeferred<Map<String, String>>()
+            val session = launch { client(hb.localPort).run { report.value = it } }
+            val heart = launch(Dispatchers.IO) {
+                hb.accept().use { peer ->
+                    hellos.add(peer.reader().receive(HELLO).fields())
+                    peer.getOutputStream().send(BYE, "code=1")
+                }
+                hb.accept().use { peer ->
+                    val input = peer.reader()
+                    hellos.add(input.receive(HELLO).fields())
+                    val out = peer.getOutputStream()
+                    out.send(WELCOME,
+                        "v=2 sid=s2 tok=t2 ttl=60 hb=300 mode=1 mver=5 srv=4,test.invalid,${data.localPort},1,0")
+                    try {
+                        while (isActive) {
+                            val packet = input.receive(PING, STATS, FB_ON, FB_OFF)
+                            when (packet.type) {
+                                PING -> out.send(PONG, packet.payload.decodeToString())
+                                STATS -> { }
+                                FB_ON -> { }
+                                FB_OFF -> out.send(CTRL, "cmd=fb_off_ack")
+                            }
+                        }
+                    } catch (e: Refused) { assertEquals(0, e.code) }
+                }
+            }
+            val stream = launch(Dispatchers.IO) {
+                data.accept().use { peer ->
+                    val input = peer.reader()
+                    dhello.complete(input.receive(DHELLO).fields())
+                    val out = peer.getOutputStream()
+                    out.send(DACK, "ok=1 code=0 t1=1 mode=1 mver=5")
+                    input.receive(DSTART)
+                    out.packet(meta("Legacy One"))
+                    var seq = 1
+                    while (isActive) {
+                        try { out.packet(snap(seq++)) } catch (_: IOException) { break }
+                        delay(150)
+                    }
+                }
+            }
+            try {
+                val ready = withTimeout(9000) {
+                    report.first { it.full && it.protocol == 2 && it.snapshot?.version == 2 }
+                }
+                val legacy = ready.snapshot!!
+                assertEquals("Legacy One", legacy.players.single().name)
+                assertNull(legacy.players.single().observerCount)
+                assertFalse(ready.lz4)
+
+                withTimeout(2000) { while (hellos.size < 2) delay(20) }
+                assertEquals(listOf("3", "2"), hellos.map { it["v"] })
+                assertEquals("1", hellos[0]["lz4"])
+                assertNull(hellos[1]["lz4"])
+                val dhelloFields = withTimeout(2000) { dhello.await() }
+                assertEquals("2", dhelloFields["v"])
+                assertNull(dhelloFields["lz4"])
+            } finally {
                 session.cancelAndJoin()
                 heart.cancelAndJoin()
                 stream.cancelAndJoin()
