@@ -135,6 +135,17 @@ class ProtocolTest {
         assertEquals("a%2Fb%3Fc", encodeNick("a/b?c"))
     }
 
+    @Test fun statsDistinguishesClearingNickFromOmittingIt() {
+        val out = ByteArrayOutputStream()
+        out.send(STATS, "nick=${encodeNick("")}")
+        out.send(STATS)
+        val input = DataInputStream(out.toByteArray().inputStream())
+        val clear = input.receive(STATS)
+        assertArrayEquals("nick=".toByteArray(), clear.payload)
+        assertEquals(mapOf("nick" to ""), clear.fields())
+        assertFalse(input.receive(STATS).fields().containsKey("nick"))
+    }
+
     @Test fun v3RowsAppendObserverAndConfidenceForV3Only() {
         val decoder = Decoder(version = VERSION_V3)
         decoder.feed(meta("v3", section = 2))

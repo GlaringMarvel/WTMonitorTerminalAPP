@@ -29,6 +29,38 @@ class P6SettingsTest {
     )
 
     private fun full(value: Preferences = configured) = JSONObject(exportConfig(value, ConfigKind.FULL))
+
+    @Test fun portableLinkFollowIsOptionalCompleteAndIndependentOfTheSavedCamera() {
+        assertFalse(full().has("link_follow"))
+        for (zoom in listOf(.25, 1.23456789, 50.0)) for (pause in listOf(1, 30)) {
+            val value = configured.copy(linkFollow = LinkFollowOptions(true, pause, zoom))
+            assertEquals(value, readLocalJson(value.toLocalJson()))
+            assertEquals(value, parse(full(value)).next)
+            assertEquals(value, parse(JSONObject(value.toLocalJson())).next)
+            assertEquals(configured, parse(full(), value).next)
+            val connection = exportConfig(value, ConfigKind.CONNECTION)
+            assertFalse(connection.contains("link_follow"))
+            assertEquals(value.linkFollow, prepareConfig(connection, value).next.linkFollow)
+            for (section in SettingsSection.entries) {
+                val reset = section == SettingsSection.MAP || section == SettingsSection.ALL
+                assertEquals(if (reset) LinkFollowOptions() else value.linkFollow, value.reset(section).linkFollow)
+            }
+        }
+    }
+
+    @Test fun invalidFollowGroupsAreRejectedBeforeApplyingAnything() {
+        fun group() = JSONObject().put("enabled", true).put("pause_s", 3).put("zoom", 2)
+        for (bad in listOf(JSONObject.NULL, "wrong", group().put("unknown", true), group().put("zoom", .24),
+            group().put("zoom", 50.01), group().put("pause_s", 0), group().put("pause_s", 31),
+            group().put("pause_s", "1"), group().put("enabled", 1), group().put("zoom", "2"),
+            group().apply { remove("pause_s") })) {
+            assertThrows(IllegalArgumentException::class.java) { parse(full().put("link_follow", bad)) }
+        }
+        for (zoom in listOf("1e400", "NaN", "1,\"zoom\":2")) {
+            val bad = full().put("link_follow", group().put("zoom", "bad")).toString().replace("\"bad\"", zoom)
+            assertThrows(IllegalArgumentException::class.java) { prepareConfig(bad, configured) }
+        }
+    }
     private fun parse(json: JSONObject, current: Preferences = Preferences(), useGameHost: Boolean = false) =
         prepareConfig(json.toString(), current, useGameHost)
     private fun rejected(text: String): IllegalArgumentException =

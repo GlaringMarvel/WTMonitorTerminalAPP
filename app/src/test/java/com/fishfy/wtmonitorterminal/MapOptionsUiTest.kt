@@ -123,6 +123,41 @@ class MapOptionsUiTest {
         assertBrowseOpensLibrary()
     }
 
+    @Test fun linkFollowSuspendsButPreservesTheSelected8111ModeAndPrecision() {
+        val settings = model().settings
+        ui.runOnIdle { settings.change { it.copy(linkFollow = it.linkFollow.copy(zoom = 3.218374)) } }
+        click("设置")
+        clickInScroll("玩家信息与探测圈")
+        clickInScroll("数据链跟随本人")
+        clickInScroll("跟随倍率")
+        click("确定")
+        assertEquals(3.218374, saved().linkFollow.zoom, 0.0)
+        clickInScroll("跟随倍率")
+        for (bad in listOf("", "0.24", "0.251", "50.01", "NaN")) {
+            ui.onNode(hasSetTextAction()).performTextReplacement(bad)
+            ui.onNodeWithText("确定").assertIsNotEnabled()
+        }
+        ui.onNode(hasSetTextAction()).performTextReplacement("0.25")
+        click("确定")
+        assertEquals(.25, saved().linkFollow.zoom, 0.0)
+        clickInScroll("手动查看后暂停")
+        ui.onNode(hasSetTextAction()).performTextReplacement("30")
+        click("确定")
+        assertEquals(30, saved().linkFollow.pauseSeconds)
+        assertTrue(saved().display.autoZoom)
+        back()
+        clickInScroll("地图显示")
+        ui.onNodeWithText("自动放大地图").performScrollTo().assertIsOff()
+        clickInScroll("数据链跟随本人")
+        ui.onNodeWithText("自动放大地图").performScrollTo().assertIsOn()
+        for (label in listOf("跟随本人", "固定裁切", "自动放大地图")) {
+            clickInScroll("数据链跟随本人")
+            ui.onNodeWithText(label).performScrollTo().assertIsOff().performClick()
+            assertFalse(saved().linkFollow.enabled)
+            ui.onNodeWithText(label).performScrollTo().assertIsOn()
+        }
+    }
+
     @Test fun mapDisplayPagePersistsAndNavigatesToMapSettings() {
         click("设置")
         clickInScroll("地图显示")

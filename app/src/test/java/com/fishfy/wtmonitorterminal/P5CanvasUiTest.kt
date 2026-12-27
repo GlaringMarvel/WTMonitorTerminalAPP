@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import com.fishfy.wtmonitorterminal.domain.Camera
 import com.fishfy.wtmonitorterminal.ui.BattleCanvas
 import com.fishfy.wtmonitorterminal.ui.BattleCircleCenter
+import com.fishfy.wtmonitorterminal.ui.BattleCanvasCamera
+import com.fishfy.wtmonitorterminal.ui.FollowControls
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -34,17 +36,50 @@ class P5CanvasUiTest {
     private fun canvas() = ui.onNodeWithTag("battle-canvas")
     private fun circle() = canvas().fetchSemanticsNode().config[BattleCircleCenter]
 
-    private fun show(percent: Int = 15) {
+    private fun show(percent: Int = 15, follow: FollowControls? = null) {
         val image = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
         ui.runOnIdle {
             ui.activity.setContent {
                 BattleCanvas(image, null, camera.value, { camera.value = it }, emptyList(),
                     Modifier.size(dimensions.value.first.dp, dimensions.value.second.dp),
                     quick = quick.value, circleEnabled = enabled.value, radiusPercent = percent,
-                    circleCenter = probe.value, onCircle = { probe.value = it })
+                    circleCenter = probe.value, onCircle = { probe.value = it }, follow = follow)
             }
         }
         assertEquals(Offset(200f, 200f), circle())
+    }
+
+    @Test fun linkPinchUsesTheExtendedZoomLimitsAndEndsOnceAfterTheLastPointer() {
+        var releases = 0
+        var zoomEdits = 0
+        val controls = FollowControls({ value, zoom ->
+            camera.value = value
+            if (zoom) zoomEdits++
+        }, { releases++ }, { camera.value = Camera() }, {})
+        show(follow = controls)
+        canvas().performTouchInput { down(center); moveBy(Offset(35f, 0f)); up() }
+        assertEquals(0, releases)
+        camera.value = Camera(zoom = 30.0)
+        canvas().performTouchInput {
+            down(0, center - Offset(80f, 0f))
+            down(1, center + Offset(80f, 0f))
+            updatePointerTo(0, center - Offset(160f, 0f))
+            updatePointerTo(1, center + Offset(160f, 0f))
+            move()
+            up(1)
+        }
+        assertEquals(50.0, canvas().fetchSemanticsNode().config[BattleCanvasCamera].zoom, 0.0)
+        assertEquals(0, releases)
+        canvas().performTouchInput { up(0) }
+        assertEquals(1, releases)
+        assertEquals(1, zoomEdits)
+        camera.value = Camera(zoom = .25)
+        canvas().performTouchInput { down(Offset(50f, 50f)); moveBy(Offset(50f, 50f)); up() }
+        assertEquals(.25, canvas().fetchSemanticsNode().config[BattleCanvasCamera].zoom, 0.0)
+        assertEquals(1, releases)
+        canvas().performTouchInput { doubleClick() }
+        assertEquals(Camera(), camera.value)
+        assertEquals(1, zoomEdits)
     }
 
     @Test fun onlyTheInitialGripMovesTheCircleAndQuickChangesDoNotCancelIt() {

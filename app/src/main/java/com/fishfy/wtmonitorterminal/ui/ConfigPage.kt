@@ -321,13 +321,13 @@ private fun SettingsSection.configurationLabel(): String = when (this) {
 private fun SettingsSection.configurationImpact(): String = when (this) {
     SettingsSection.CONNECTION -> "清除数据链连接资料与游戏电脑 8111 地址，关闭自动连接。"
     SettingsSection.IDENTITY -> "清除本人昵称与队友名单。连接资料和显示偏好保持不变。"
-    SettingsSection.MAP -> "恢复地图绘制、显示和长期视角偏好。连接资料和名单保持不变。"
+    SettingsSection.MAP -> "恢复地图绘制、显示和视角偏好，重置数据链跟随，退出全屏并展开功能栏。连接资料、名单和快捷区折叠设置保持不变。"
     SettingsSection.PLAYER_FIELDS, SettingsSection.ROCKET_FIELDS, SettingsSection.BOMB_FIELDS ->
         "只恢复对应默认、快捷与圈内三组显示字段。触发方式、探测圈半径、网络、名单及筛选保持不变。"
     SettingsSection.AMMO_FILTERS -> "恢复火箭弹和炸弹的筛选开关与阈值。绘制开关、图标尺寸和显示字段保持不变。"
     SettingsSection.APPLICATION -> "恢复主题、屏幕方向、常亮及地图更新地址等应用偏好。"
     SettingsSection.QUICK_AND_CIRCLE -> "恢复快捷区布局、触发方式、探测圈开关和半径。显示字段、网络和名单保持不变。"
-    SettingsSection.ALL -> "清除连接资料、8111 地址、本人昵称、队友名单与地图更新地址，并恢复全部长期偏好。"
+    SettingsSection.ALL -> "清除连接资料、8111 地址、本人昵称、队友名单与地图更新地址，恢复全部长期偏好，退出全屏并展开功能栏。"
 }
 
 @Composable
@@ -359,7 +359,7 @@ fun ConfigPage(terminal: TerminalModel, back: () -> Unit) {
         }
     }
     ScrollPage("配置管理", { draft.clear(); back() }) {
-        Hint("仅连接资料用于共享获授权的连接。完整配置用于个人备份和换机，均不包含设备标识、运行态或地图资源。")
+        Hint("仅连接资料用于共享获授权的连接。完整配置用于个人备份和换机。两者都不包含设备标识、运行态或地图资源。地图全屏与收起功能栏只保存在本机，导入时保持不变。")
         SectionHeader("导入与配置文本")
         ConfigurationImportControl(settings, draft)
         Hint("配置文本可能包含明文连接密钥。草稿仅保留在内存，旋转屏幕可继续编辑，离开页面会清除。系统回收应用后需重新输入。")
@@ -414,7 +414,7 @@ fun ConfigPage(terminal: TerminalModel, back: () -> Unit) {
         ConfigurationDialog("确认导出风险", { draft.exportKind = null }) {
             Text("导出文件可能包含明文连接密钥。请仅保存到可信位置，并仅向获授权的人分享。真实连接资料应与 APK 分开保管。")
             Text(if (kind == ConfigKind.CONNECTION) "仅导出连接资料，不包含本人昵称、队友名单或显示偏好。" else
-                "完整配置包含本人昵称、队友名单与长期偏好。设备标识、运行态与地图资源不会导出。")
+                "完整配置包含本人昵称、队友名单与长期偏好。地图全屏与收起功能栏、设备标识、运行态和地图资源不会导出。")
             if (kind == ConfigKind.CONNECTION) ConfigurationCheck(draft.includeGameHost,
                 "同时导出游戏电脑 8111 地址") { draft.includeGameHost = it }
             PrimaryButton("了解风险并选择保存位置", {
@@ -443,7 +443,7 @@ fun ConfigPage(terminal: TerminalModel, back: () -> Unit) {
             Text("已启用的地图资源与本机设备标识保持不变。")
             draft.error?.let { Text(it, color = colors.error) }
             PrimaryButton("确认重置", {
-                if (settings.change { it.reset(section) }) {
+                if (settings.reset(section)) {
                     draft.clear()
                     draft.message = "已恢复${section.configurationLabel()}默认值"
                 } else draft.error = CONFIG_SAVE_ERROR

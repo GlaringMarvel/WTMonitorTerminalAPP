@@ -172,7 +172,7 @@ internal class MapSymbols {
              effects: LinkEffects = LinkEffects(), airMap: Boolean = false, viewport: MapViewport? = null,
              quick: Boolean = false, circleCenter: Offset? = null, circleRadius: Float = 0f,
              rocketSize: Int = AmmoOptions.DEFAULT_ICON_SIZE, bombSize: Int = AmmoOptions.DEFAULT_ICON_SIZE,
-             project: (Uv) -> Offset): Unit = with(scope) {
+             sample: FollowSample? = null, project: (Uv) -> Offset): Unit = with(scope) {
         val canvas = drawContext.canvas.nativeCanvas
         if (!canvas.getClipBounds(clip) || clip.isEmpty) return@with
         val pixels = density
@@ -186,7 +186,8 @@ internal class MapSymbols {
             text.getFontMetrics(font)
         }
         overlayCount = 0
-        fun drawOne(marker: MapMarker, scale: Float = 1f) = drawMarker(canvas, marker, project, pixels, now,
+        fun drawOne(marker: MapMarker, scale: Float = 1f) = drawMarker(canvas, marker, project, pixels,
+            if (sample != null && marker === sample.marker) sample.time else now,
             effects, airMap, viewport, quick, circleCenter, circleRadius, scale)
         var hasSelf = false
         for (marker in markers) {

@@ -147,6 +147,25 @@ class P5TouchUiTest {
         button().performScrollTo().assertIsNotSelected()
     }
 
+    @Test fun hidingAllPanelsReleasesAHoldButPreservesAToggle() {
+        show(true)
+        press()
+        ui.runOnIdle { model.settings.setMapPanelsHidden(true) }
+        button().assertDoesNotExist()
+        assertFalse(state.quickActive)
+        ui.onRoot().performTouchInput { cancel() }
+        ui.runOnIdle {
+            model.settings.change { it.copy(info = it.info.copy(hold = false)) }
+            model.settings.setMapPanelsHidden(false)
+        }
+        button().performClick().assertIsSelected()
+        ui.runOnIdle { model.settings.setMapPanelsHidden(true) }
+        button().assertDoesNotExist()
+        assertTrue(state.quickActive)
+        ui.runOnIdle { model.settings.setMapPanelsHidden(false) }
+        button().assertIsSelected()
+    }
+
     @Test fun rotatingDuringAPressNeverRestoresThePressedState() {
         show(true)
         press()

@@ -36,6 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 class P6ViewportUiTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val size = mutableStateOf(IntSize(300, 376))
+    private val scale = mutableStateOf(2f)
     private val prefs = Preferences(link = LinkConfig("link.invalid", 1, "0".repeat(32), false, null))
     private val link = LinkStatus(active = true, stale = true)
     private val error = "无法加载所选地图，已恢复原图，请检查已安装的地图资源。"
@@ -47,7 +48,7 @@ class P6ViewportUiTest {
         ui.runOnIdle {
             size.value = IntSize(width, height)
             ui.activity.setContent {
-                CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale.value)) {
                     TerminalTheme(false) {
                         Box(Modifier.size(size.value.width.dp, size.value.height.dp)) { content() }
                     }
@@ -82,6 +83,24 @@ class P6ViewportUiTest {
     }
 
     private fun reach(label: String) = ui.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+
+    @Test fun windowActionsStayReachableAtAllPlannedSizesAndFontScales() {
+        battle(300, 376)
+        for (window in listOf(IntSize(300, 376), IntSize(360, 184), IntSize(700, 360), IntSize(1120, 760))) {
+            for (font in listOf(1f, 1.5f, 2f)) {
+                ui.runOnIdle { size.value = window; scale.value = font }
+                val before = canvas()
+                if (window.width > window.height) assertTrue(before.width >= window.width / 2f)
+                else assertTrue(before.height >= 140f)
+                for (label in listOf("全屏", "收起功能栏")) {
+                    ui.onNodeWithContentDescription(label).performScrollTo().assertIsDisplayed()
+                        .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+                }
+                reach(error)
+                assertEquals(before, canvas())
+            }
+        }
+    }
 
     @Test fun narrowPortraitKeepsAnIndependentCanvasBetweenWarningsAndShortcuts() {
         battle(300, 376)

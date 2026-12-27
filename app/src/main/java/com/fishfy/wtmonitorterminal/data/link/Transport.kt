@@ -79,8 +79,8 @@ internal class Connections(
 
 internal sealed interface Event
 internal class Welcome(val peer: Peer, val fields: Map<String, String>) : Event
-internal class Control(val packet: Packet) : Event
-internal class Data(val frame: Snapshot, val server: Int) : Event
+internal class Control(val packet: Packet, val receivedAt: Long = monotonic()) : Event
+internal class Data(val frame: Snapshot, val server: Int, val receivedAt: Long) : Event
 internal class Failure(val error: Exception) : Event
 internal data object Starting : Event
 
@@ -128,12 +128,14 @@ private fun Connections.probe(server: Server, sid: String, token: String, versio
     }
 }
 
-private fun Peer.next(decoder: Decoder, last: Snapshot?): Snapshot {
+private fun Peer.next(decoder: Decoder, server: Int, last: Snapshot?): Data {
     val deadline = monotonic() + STALE_MS
     while (true) {
-        val frame = decoder.feed(receive(deadline, META, SNAP)) ?: continue
+        val packet = receive(deadline, META, SNAP)
+        val receivedAt = monotonic()
+        val frame = decoder.feed(packet) ?: continue
         if (last == null || frame.seq != last.seq || frame.mode != last.mode ||
-            frame.modeVersion != last.modeVersion || frame.fallback != last.fallback) return frame
+            frame.modeVersion != last.modeVersion || frame.fallback != last.fallback) return Data(frame, server, receivedAt)
     }
 }
 
@@ -161,7 +163,7 @@ internal suspend fun Connections.stream(
                 peer = probe(choice.server, sid, token, version, lz4).peer
             }
             peer.send(DSTART)
-            peer.next(decoder, null)
+            peer.next(decoder, choice.server.id, null)
         } catch (e: Exception) {
             if (e is CancellationException || (e is Refused && e.code in 1..3)) throw e
             failure = e
@@ -171,8 +173,8 @@ internal suspend fun Connections.stream(
         choices.filter { it !== choice }.forEach { drop(it.peer) }
         var frame = first
         while (isActive) {
-            emit(Data(frame, choice.server.id))
-            frame = peer.next(decoder, frame)
+            emit(frame)
+            frame = peer.next(decoder, choice.server.id, frame.frame)
         }
         return@coroutineScope
     }

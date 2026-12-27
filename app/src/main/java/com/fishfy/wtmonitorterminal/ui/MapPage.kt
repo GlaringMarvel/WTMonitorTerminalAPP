@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,18 +38,32 @@ private val mapBackground: Color
     @Composable get() = if (colors.background.luminance() > .5f) Color(0xFFE5F3F0) else Color(0xFF111F22)
 
 @Composable
-fun MapPage(terminal: TerminalModel, open: (Detail) -> Unit) {
+internal fun MapPage(terminal: TerminalModel, runtimeState: State<MapRuntimeState>, panelsHidden: Boolean,
+                     inputSession: Int, open: (Detail) -> Unit) {
     val prefs = terminal.settings.value
     val game by terminal.game.collectAsState()
     val link by terminal.link.collectAsState()
-    val runtime by terminal.mapRuntime.state.collectAsState()
+    val runtime = runtimeState.value
     if (runtime.image != null) {
+        val generation = runtime.cameraGeneration
+        val follow = if (runtime.followMessage.isEmpty()) null else remember(terminal, generation) {
+            val map = terminal.mapRuntime
+            FollowControls({ camera, zoom -> map.transform(generation, camera, zoom) },
+                { map.finishGesture(generation) }, map::showWholeMap, { time -> map.onFollowFrame(generation, time) })
+        }
         BattleMapLayout(prefs, game, link, runtime, open, terminal.mapRuntime::setCamera,
             terminal.mapRuntime::resetCamera, swap = {
                 terminal.mapRuntime.swap()?.let { next -> terminal.settings.change { it.copy(mapSource = next) } }
             }, viewport = terminal.mapRuntime::viewport, quick = terminal.mapRuntime::setQuick,
             circle = terminal.mapRuntime::setCircle, collapse = { folded ->
                 terminal.settings.change { it.copy(info = it.info.copy(collapsed = folded)) }
+            }, panelsHidden = panelsHidden, fullscreen = terminal.settings.mapWindow.fullscreen,
+            inputSession = inputSession, follow = follow, toggleFullscreen = {
+                terminal.mapRuntime.cancelHold()
+                terminal.settings.setMapFullscreen(!terminal.settings.mapWindow.fullscreen)
+            }, togglePanels = {
+                terminal.mapRuntime.cancelHold()
+                terminal.settings.setMapPanelsHidden(!panelsHidden)
             })
         return
     }
@@ -121,7 +137,9 @@ internal fun BattleMapLayout(
     prefs: Preferences, game: GameStatus, link: LinkStatus, runtime: MapRuntimeState, open: (Detail) -> Unit,
     onCamera: (Camera) -> Unit, reset: () -> Unit, swap: () -> Unit,
     viewport: (Int, Int) -> Unit = { _, _ -> }, quick: (Boolean) -> Unit = {},
-    circle: (Offset) -> Unit = {}, collapse: (Boolean) -> Unit = {}
+    circle: (Offset) -> Unit = {}, collapse: (Boolean) -> Unit = {}, panelsHidden: Boolean = false,
+    fullscreen: Boolean = false, inputSession: Int = 0, toggleFullscreen: () -> Unit = {}, togglePanels: () -> Unit = {},
+    follow: FollowControls? = null
 ) {
     val image = requireNotNull(runtime.image)
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -129,15 +147,26 @@ internal fun BattleMapLayout(
         val sidePanel = maxWidth > maxHeight && maxWidth >= 320.dp
         val headerLimit = maxHeight * (if (sidePanel) .5f else .4f)
         val separateEta = sidePanel || maxWidth < 180.dp * LocalDensity.current.fontScale
+        val overlay = if (panelsHidden) rememberMapOverlay(fullscreen, runtime.sceneGeneration, inputSession) else null
         val canvas: @Composable (Modifier) -> Unit = { modifier ->
+            val surface = if (panelsHidden) modifier else modifier.clip(RoundedCornerShape(if (sidePanel) 12.dp else 24.dp))
             BattleCanvas(image, runtime.grid, runtime.camera, onCamera, runtime.markers,
-                modifier.onSizeChanged { viewport(it.width, it.height) }
-                    .clip(RoundedCornerShape(if (sidePanel) 12.dp else 24.dp)).background(mapBackground),
+                surface.onSizeChanged { viewport(it.width, it.height) }.background(mapBackground),
                 crop = runtime.cropActive, effects = prefs.effects, display = prefs.display,
                 airMap = runtime.airMap, layout = runtime.layout?.bounds, quick = runtime.quickActive,
                 circleEnabled = prefs.info.circleEnabled, radiusPercent = prefs.info.radiusPercent,
-                circleCenter = runtime.circleCenter, onCircle = circle,
+                circleCenter = runtime.circleCenter, onCircle = circle, overlay = overlay,
+                scene = runtime.sceneGeneration, inputSession = inputSession,
+                follow = follow, followUntil = runtime.followUntil, sample = runtime.followSample,
                 rocketSize = prefs.info.rockets.iconSize, bombSize = prefs.info.bombs.iconSize)
+        }
+        if (panelsHidden) {
+            canvas(Modifier.fillMaxSize())
+            if (overlay?.visible == true) {
+                MapWindowActions(fullscreen, overlay, toggleFullscreen, togglePanels,
+                    Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeContent).padding(8.dp))
+            }
+            return@BoxWithConstraints
         }
         val folded = prefs.info.collapsed
         val connections: @Composable () -> Unit = {
@@ -159,8 +188,8 @@ internal fun BattleMapLayout(
                     fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        val info: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth().clickable { open(Detail.MapSettings) }.padding(horizontal = 5.dp)) {
+        val summary: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier.clickable { open(Detail.MapSettings) }.padding(horizontal = 5.dp)) {
                 Text("${runtime.sourceLabel} · ${runtime.selectedTitle}", color = colors.onSurface,
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp,
                     maxLines = if (sidePanel) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -174,11 +203,22 @@ internal fun BattleMapLayout(
                 }
                 if (separateEta && runtime.eta.isNotBlank()) Text(runtime.eta, color = colors.primary,
                     fontSize = 12.sp, lineHeight = 16.sp)
+                if (runtime.followMessage.isNotEmpty()) Text("数据链 · ${runtime.followMessage}", color = colors.primary,
+                    fontSize = 12.sp, lineHeight = 16.sp)
                 Text(runtime.message, fontSize = 12.sp, lineHeight = 16.sp,
                     color = if (runtime.projectionAllowed) colors.onSurfaceVariant else colors.error,
                     maxLines = if (sidePanel) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
                 if (runtime.problem.isNotBlank()) Text(runtime.problem, color = colors.error,
                     fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val info: @Composable () -> Unit = {
+            if (sidePanel || maxWidth < 260.dp) {
+                MapWindowActions(fullscreen, null, toggleFullscreen, togglePanels)
+                summary(Modifier.fillMaxWidth())
+            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                summary(Modifier.weight(1f))
+                MapWindowActions(fullscreen, null, toggleFullscreen, togglePanels)
             }
         }
         val actions: @Composable () -> Unit = {

@@ -50,6 +50,10 @@ fun TerminalTheme(isLight: Boolean, content: @Composable () -> Unit) {
 }
 
 enum class Glyph(val path: String) {
+    Fullscreen("M9 3H3V9 M15 3H21V9 M3 15V21H9 M15 21H21V15"),
+    ExitFullscreen("M3 9H9V3 M15 3V9H21 M3 15H9V21 M15 21V15H21"),
+    HidePanels("M3 4H21V20H3Z M15 4V20 M7 9L10 12 7 15"),
+    ShowPanels("M3 4H21V20H3Z M15 4V20 M10 9L7 12 10 15"),
     Map("M2 5.5L8.5 3 15.5 5.5 22 3V18.5L15.5 21 8.5 18.5 2 21Z M8.5 3V18.5 M15.5 5.5V21"),
     People("M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0 M2.5 20v-1a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v1 M17 4.5a4 4 0 0 1 0 7 M19 14.5a5 5 0 0 1 2.8 4.5v1"),
     Settings("M9.5 4L10 2h4l.5 2 2 1.15 2-.5 2.1 3.6-1.5 1.6v3.8l1.5 1.6-2.1 3.6-2-.5-2 1.15L14 22h-4l-.5-2.5-2-1.15-2 .5-2.1-3.6 1.5-1.6v-3.8l-1.5-1.6 2.1-3.6 2 .5Z M15.5 12a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0"),

@@ -10,6 +10,7 @@ import com.fishfy.wtmonitorterminal.data.maps.*
 import com.fishfy.wtmonitorterminal.domain.*
 import com.fishfy.wtmonitorterminal.settings.InfoOptions
 import com.fishfy.wtmonitorterminal.settings.LinkEffects
+import com.fishfy.wtmonitorterminal.settings.LinkFollowOptions
 import com.fishfy.wtmonitorterminal.settings.MapDisplay
 import com.fishfy.wtmonitorterminal.settings.MapSource
 import com.fishfy.wtmonitorterminal.settings.Preferences
@@ -123,6 +124,279 @@ class MapRuntimeTest {
         put(JSONObject().put("type", "capture_zone").put("x", .5).put("y", .5).put("zone_label", "A"))
         put(JSONObject().put("type", "respawn_base_tank").put("x", .3).put("y", .3))
     }, time)
+
+    private fun pilot(seq: Long, at: Long, x: Float = 70f, name: String = "Pilot", id: Long = 16) =
+        link(seq).copy(receivedAt = at, snapshot = snapshot(seq, name, x).run {
+            copy(players = listOf(players.single().copy(enemy = false, id = id, slot = seq.toInt())))
+        })
+
+    private val following = Preferences(nickname = "Pilot", linkFollow = LinkFollowOptions(enabled = true))
+
+    @Test fun bothDrawingModesFollowTheLinkAndOnlyDisablingRestores8111() {
+        val scope = scope()
+        var time = 1000L
+        val runtime = MapRuntime(scope, matcher(), { bitmap() }) { time }
+        try {
+            val g = geometry()
+            val prefs = following.copy(display = MapDisplay(follow = true, followZoom = 3.0, autoZoom = false),
+                linkFollow = LinkFollowOptions(true, 3, 50.0))
+            runtime.viewport(600, 600)
+            runtime.updatePreferences(prefs)
+            install(runtime, map("ground", area("ground")))
+            val live = live(g, "ground")
+            runtime.updateGame(status(g, live, gameFrame(g, time, .35)))
+            pumpUntil { runtime.state.value.markers.any { it.kind == MarkerKind.CAPTURE } }
+            runtime.updateLink(pilot(1, time))
+            fun state() = runtime.state.value
+            assertEquals(Camera(.7, .5, 50.0), state().camera)
+            assertTrue(state().markers.single { it.kind == MarkerKind.SELF }.link)
+            runtime.updatePreferences(prefs.copy(fullMap = false))
+            pumpUntil { state().markers.any { it.kind == MarkerKind.SELF && !it.link } }
+            assertEquals(1, state().markers.count { it.kind == MarkerKind.SELF })
+            assertEquals(Camera(.7, .5, 50.0), state().camera)
+            runtime.updateLink(pilot(1, time).copy(server = null))
+            runtime.updateGame(status(g, live, gameFrame(g, time, .3)))
+            runtime.tick()
+            assertEquals(Camera(.7, .5, 50.0), state().camera)
+            val off = prefs.copy(fullMap = false, linkFollow = prefs.linkFollow.copy(enabled = false))
+            runtime.updatePreferences(off)
+            pumpUntil { state().camera == Camera(.3, .5, 3.0) }
+            runtime.updatePreferences(prefs)
+            runtime.updateLink(pilot(2, time))
+            assertEquals(50.0, state().camera.zoom, 0.0)
+            time += 3000
+            runtime.tick()
+            runtime.updatePreferences(off)
+            assertEquals(Camera(), state().camera)
+            runtime.setCamera(Camera(.4, .5, 2.0))
+            runtime.updateGame(status(g, live, gameFrame(g, time, .6)))
+            pumpUntil { state().markers.any { it.kind == MarkerKind.SELF && !it.link && it.point.u == .6 } }
+            assertEquals(Camera(.4, .5, 2.0), state().camera)
+        } finally { runtime.close(); scope.cancel() }
+    }
+
+    @Test fun cameraAndPlayerShareOnlyTheLivePathAndThePinchWritesOnceAtRelease() {
+        val scope = scope()
+        var time = 1000L
+        val saved = mutableListOf<Double>()
+        val runtime = MapRuntime(scope, matcher(), { bitmap() }, { _, z -> saved.add(z) }) { time }
+        fun state() = runtime.state.value
+        try {
+            install(runtime, map("offline", area("offline")))
+            runtime.updatePreferences(following)
+            runtime.selectManual("offline")
+            pumpUntil { state().manualSelection }
+            val generation = state().cameraGeneration
+            runtime.updateLink(pilot(1, time, 40f))
+            time += 100
+            runtime.updateLink(pilot(2, time, 60f))
+            val self = state().markers.single { it.kind == MarkerKind.SELF }
+            for (step in listOf(1100L, 1150L, 1200L)) {
+                time = step
+                runtime.onFollowFrame(generation, time)
+                val point = self.positionAt(time)
+                val view = MapViewport(500, 500, 1000, 1000, state().camera, zoomRange = LinkFollowOptions.ZOOM)
+                assertEquals(250.0, view.x(point.u), .5)
+                if (time < 1200) assertSame(self, state().followSample?.marker)
+            }
+            runtime.resetCamera()
+            assertEquals(Camera(), state().camera)
+            assertTrue(saved.isEmpty())
+            runtime.transform(generation, Camera(zoom = .25), true)
+            runtime.transform(generation, Camera(.4, .5, 23.4567), true)
+            runtime.transform(generation, Camera(.45, .5, 23.4567), false)
+            val hand = state().camera
+            assertTrue(saved.isEmpty())
+            time += 4000
+            runtime.updateLink(pilot(3, time, 50f))
+            assertTrue(state().manualCamera)
+            assertEquals(hand, state().camera)
+            runtime.finishGesture(generation)
+            runtime.finishGesture(generation)
+            assertEquals(listOf(23.4567), saved)
+            time += 2800
+            runtime.updateLink(pilot(4, time, 55f))
+            assertNull(state().followSample)
+            val moving = state().markers.single { it.kind == MarkerKind.SELF }
+            assertNotEquals(moving.positionAt(time), moving.positionAt(time + 100))
+            assertEquals(hand, state().camera)
+            time += 200
+            runtime.onFollowFrame(generation, time)
+            assertEquals("正在回位", state().followMessage)
+            time += 300
+            runtime.onFollowFrame(generation, time)
+            assertEquals(Camera(.55, .5, 23.4567), state().camera)
+            runtime.showWholeMap()
+            assertEquals(Camera(), state().camera)
+            runtime.resumeCamera()
+            time += 300
+            runtime.onFollowFrame(generation, time)
+            assertEquals(23.4567, state().camera.zoom, 0.0)
+            assertEquals(1, saved.size)
+        } finally { runtime.close(); scope.cancel() }
+    }
+
+    @Test fun nicknameChangeRejectsQueuedFramesAndAnExpiredSampleCannotWinTheReleaseTimer() {
+        val scope = scope()
+        var time = 1000L
+        val runtime = MapRuntime(scope, matcher(), { bitmap() }) { time }
+        fun state() = runtime.state.value
+        try {
+            runtime.updatePreferences(following)
+            install(runtime, map("ground", area("ground")))
+            runtime.selectManual("ground")
+            pumpUntil { state().manualSelection }
+            runtime.updateLink(pilot(1, time))
+            runtime.setCamera(Camera(.4, .5, .25))
+            val held = state().camera
+            time += 3000
+            runtime.updateLink(pilot(1, 1000))
+            runtime.onFollowFrame(state().cameraGeneration, time)
+            assertEquals(held, state().camera)
+            assertEquals("等待数据链", state().followMessage)
+            runtime.updateLink(pilot(2, time, 80f))
+            assertEquals("正在回位", state().followMessage)
+            time += 130
+            runtime.onFollowFrame(state().cameraGeneration, time)
+            val halfway = state().camera
+            runtime.updatePreferences(following.copy(nickname = ""))
+            assertNull(state().followSample)
+            assertTrue(state().followMessage.contains("本人昵称"))
+            time += 100
+            runtime.updatePreferences(following.copy(nickname = "Other"))
+            time += 100
+            runtime.updateLink(pilot(3, time - 150, 20f, "Other"))
+            assertEquals("等待本人", state().followMessage)
+            assertEquals(halfway, state().camera)
+            time += 200
+            runtime.updateLink(pilot(4, time, 35f, "Other"))
+            assertEquals("正在回位", state().followMessage)
+            assertNull(state().markers.single { it.kind == MarkerKind.SELF }.from)
+            assertEquals(halfway, state().camera)
+            time += 300
+            runtime.tick()
+            assertEquals(Camera(.35, .5, 2.0), state().camera)
+            runtime.pause()
+            time += 4100
+            runtime.resume()
+            assertEquals("等待数据链", state().followMessage)
+            runtime.updateLink(pilot(5, time - 3100, 15f, "Other"))
+            assertEquals(Camera(.35, .5, 2.0), state().camera)
+        } finally { runtime.close(); scope.cancel() }
+    }
+
+    @Test fun sameSceneRecognitionAndLibraryReloadPreserveManualDeadlineButChangedBoundsBlockOldFrames() {
+        val scope = scope()
+        var time = 1000L
+        var gate = CompletableDeferred<Unit>().also { it.complete(Unit) }
+        val runtime = MapRuntime(scope, { bytes, entries ->
+            gate.await()
+            entries.firstOrNull { it.scene == bytes.decodeToString() }
+        }, { bitmap() }) { time }
+        fun state() = runtime.state.value
+        try {
+            val g = geometry()
+            runtime.updatePreferences(following)
+            install(runtime, map("ground", area("ground")))
+            runtime.updateGame(status(g, live(g, "ground")))
+            pumpUntil { state().identity == MapIdentityStatus.MATCHED }
+            runtime.updateLink(pilot(1, time))
+            val hand = Camera(.4, .5, 6.0)
+            runtime.setCamera(hand)
+            val scene = state().sceneGeneration
+            time += 1000
+            gate = CompletableDeferred()
+            runtime.updateGame(status(g, live(g, "ground", color = Color.BLUE)))
+            assertEquals(MapIdentityStatus.RECOGNIZING, state().identity)
+            assertEquals(hand, state().camera)
+            assertEquals(scene, state().sceneGeneration)
+            gate.complete(Unit)
+            pumpUntil { state().identity == MapIdentityStatus.MATCHED }
+            assertEquals(hand, state().camera)
+            time += 1000
+            install(runtime, map("ground", area("ground"), directory = "new-directory/ground"))
+            pumpUntil { state().identity == MapIdentityStatus.MATCHED }
+            assertEquals(hand, state().camera)
+            assertEquals(scene, state().sceneGeneration)
+            runtime.updateLink(pilot(2, time))
+            time = 4000
+            runtime.tick()
+            assertEquals("正在回位", state().followMessage)
+            time += 150
+            runtime.tick()
+            val midway = state().camera
+            assertNotEquals(hand, midway)
+            val larger = geometry(maxX = 125.0)
+            runtime.updateGame(status(larger, live(larger, "ground")))
+            assertEquals(midway, state().camera)
+            pumpUntil { state().identity == MapIdentityStatus.MATCHED }
+            assertNotEquals(scene, state().sceneGeneration)
+            assertEquals(Camera(), state().camera)
+            assertTrue(state().markers.none { it.link })
+            assertNotNull(runtime.directory.identity.me)
+            runtime.updateLink(pilot(2, 3000))
+            assertEquals(Camera(), state().camera)
+            runtime.updateLink(pilot(3, time, 75f))
+            assertEquals(Camera(.6, .5, 2.0), state().camera)
+            gate = CompletableDeferred()
+            runtime.updateGame(status(larger, live(larger, "ground")))
+            val chosen = Camera(.32, .45, 5.0)
+            runtime.setCamera(chosen)
+            gate.complete(Unit)
+            pumpUntil { state().identity == MapIdentityStatus.MATCHED }
+            assertEquals(chosen, state().camera)
+            runtime.updateGame(status(larger, live(larger, "unknown")))
+            pumpUntil { state().identity == MapIdentityStatus.UNMATCHED }
+            assertNotNull(state().image)
+            assertFalse(state().projectionAllowed)
+            assertFalse(state().manualCamera)
+            assertNull(state().followSample)
+        } finally { runtime.close(); scope.cancel() }
+    }
+
+    @Test fun pauseFollowsTheMapNotTheDisplayOrConnectionAndOldCallbacksCannotWriteAfterReset() {
+        val scope = scope()
+        var time = 1000L
+        val runtime = MapRuntime(scope, matcher(), { bitmap() }) { time }
+        fun state() = runtime.state.value
+        try {
+            val prefs = following.copy(fixedCrop = true, display = MapDisplay(autoZoom = false))
+            runtime.updatePreferences(prefs)
+            install(runtime, map("ground", area("ground")), map("offline", null))
+            val g = geometry()
+            runtime.updateGame(status(g, live(g, "ground")))
+            pumpUntil { state().grid != null }
+            assertFalse(state().cropActive)
+            runtime.updateLink(pilot(1, time))
+            val old = state().cameraGeneration
+            runtime.transform(old, Camera(.4, .65, .25), true)
+            runtime.finishGesture(old)
+            time += 800
+            runtime.viewport(1024, 768)
+            runtime.updatePreferences(prefs.copy(fullMap = false, linkFollow = prefs.linkFollow.copy(zoom = 4.0)))
+            assertEquals(4.0, state().camera.zoom, 0.0)
+            runtime.resetLinkSource(sameSource = true)
+            runtime.updateLink(pilot(1, time).copy(stream = 22))
+            assertTrue(state().manualCamera)
+            runtime.updatePreferences(prefs.copy(linkFollow = LinkFollowOptions()))
+            assertTrue(state().cropActive)
+            assertEquals(Camera(), state().camera)
+            runtime.transform(old, Camera(zoom = 50.0), true)
+            runtime.finishGesture(old)
+            runtime.onFollowFrame(old, time + 4000)
+            assertEquals(Camera(), state().camera)
+            runtime.updatePreferences(prefs)
+            runtime.selectManual("offline")
+            pumpUntil { state().manualSelection }
+            assertEquals("等待地图坐标", state().followMessage)
+            runtime.updateLink(pilot(2, time))
+            assertEquals(Camera(), state().camera)
+            runtime.clearManual()
+            assertEquals(Camera(), state().camera)
+            runtime.updateLink(pilot(3, time))
+            assertEquals(Camera(.7, .5, 2.0), state().camera)
+        } finally { runtime.close(); scope.cancel() }
+    }
 
     @Test fun twoInstancesReceiveTheSameFramesButDoNotShareMarksSquadViewOrSelection() {
         val scope = scope()

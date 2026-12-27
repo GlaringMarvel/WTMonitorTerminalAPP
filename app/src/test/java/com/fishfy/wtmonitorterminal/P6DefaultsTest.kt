@@ -31,6 +31,7 @@ class P6DefaultsTest {
 
     @Test fun cleanInstallUsesDocumentedDefaultsWithoutAnyConnectionOrIdentity() {
         val local = LocalSettings(installation("p6-a"))
+        assertEquals(MapWindowOptions(), local.mapWindow)
         val p = local.value
         assertEquals(Preferences(), p)
         assertEquals("", p.gameHost)
@@ -75,6 +76,53 @@ class P6DefaultsTest {
         assertNull(base.getSharedPreferences("p6-a-preferences", Context.MODE_PRIVATE).getString("json", null))
     }
 
+    @Test fun windowChoicesPersistIndependentlyWithoutEditingPortableSettings() {
+        val context = installation("p6-a")
+        val storage = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
+        val local = LocalSettings(context)
+        for (fullscreen in listOf(true, false)) {
+            local.setMapFullscreen(fullscreen)
+            for (hidden in listOf(true, false)) {
+                local.setMapPanelsHidden(hidden)
+                assertEquals(MapWindowOptions(fullscreen, hidden), LocalSettings(context).mapWindow)
+            }
+        }
+        assertFalse(storage.contains("json"))
+        storage.edit().putString("map_fullscreen", "true").putBoolean("map_panels_hidden", true).commit()
+        assertEquals(MapWindowOptions(false, true), LocalSettings(context).mapWindow)
+        storage.edit().putBoolean("map_fullscreen", true).putInt("map_panels_hidden", 1).commit()
+        assertEquals(MapWindowOptions(true, false), LocalSettings(context).mapWindow)
+    }
+
+    @Test fun onlyMapAndAllResetsClearWindowChoicesEvenWithDefaultJson() {
+        val context = installation("p6-a")
+        val local = LocalSettings(context)
+        for (section in SettingsSection.entries) {
+            local.setMapFullscreen(true)
+            local.setMapPanelsHidden(true)
+            assertTrue(local.reset(section))
+            val keep = section != SettingsSection.MAP && section != SettingsSection.ALL
+            assertEquals(section.name, MapWindowOptions(keep, keep), local.mapWindow)
+            assertEquals(local.mapWindow, LocalSettings(context).mapWindow)
+        }
+    }
+
+    @Test fun failedMapResetKeepsWindowAndLegacySettingsTogether() {
+        val context = installation("p6-a")
+        // The legacy reader accepts hosts which cannot be exported by the current validator.
+        val legacy = Preferences(gameHost = "invalid host", fullMap = false).toLocalJson()
+        val storage = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
+        storage.edit().putString("json", legacy).commit()
+        val local = LocalSettings(context)
+        local.setMapFullscreen(true)
+        local.setMapPanelsHidden(true)
+        assertFalse(local.reset(SettingsSection.MAP))
+        assertFalse(local.value.fullMap)
+        assertEquals(legacy, storage.getString("json", null))
+        assertEquals(MapWindowOptions(true, true), local.mapWindow)
+        assertEquals(local.mapWindow, LocalSettings(context).mapWindow)
+    }
+
     @Test fun reopenAndDeviceTransferKeepSettingsAndInstallationIdsIndependent() {
         val a = installation("p6-a")
         val b = installation("p6-b")
@@ -86,16 +134,21 @@ class P6DefaultsTest {
             mapUpdateUrl = "http://127.0.0.1:41327/maps.json", info = InfoOptions(hold = true, radiusPercent = 50),
             effects = LinkEffects(airSize = 6, groundSize = 6))
         first.change { source }
+        first.setMapFullscreen(true)
+        second.setMapPanelsHidden(true)
         val reopened = LocalSettings(a)
         assertEquals(source, reopened.value)
         assertEquals(first.clientId, reopened.clientId)
         val backup = exportConfig(reopened.value, ConfigKind.FULL)
+        assertFalse(backup.contains("map_fullscreen") || backup.contains("map_panels_hidden"))
         assertFalse(backup.contains(first.clientId))
         assertFalse(backup.contains(second.clientId))
         second.change { prepareConfig(backup, it).next }
         assertEquals(source, LocalSettings(b).value)
+        assertEquals(MapWindowOptions(false, true), LocalSettings(b).mapWindow)
         assertEquals(second.clientId, LocalSettings(b).clientId)
-        first.change { it.reset(SettingsSection.ALL) }
+        first.reset(SettingsSection.ALL)
+        assertEquals(MapWindowOptions(), LocalSettings(a).mapWindow)
         assertEquals(Preferences(), LocalSettings(a).value)
         assertEquals(first.clientId, LocalSettings(a).clientId)
         assertEquals(source, LocalSettings(b).value)

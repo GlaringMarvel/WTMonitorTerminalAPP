@@ -169,7 +169,7 @@ internal fun Preferences.migrateCamera(): Preferences = when {
 internal fun readFullConfig(root: ConfigObject, version: Int, repairLocalIconSizes: Boolean = false): Preferences {
     require(root["kind"] == "full") { "请选择完整配置" }
     val fields = ConfigFields(root)
-    fields.checkKeys(HEADER_FIELDS + FULL_FIELDS + LINK_FIELDS)
+    fields.checkKeys(HEADER_FIELDS + FULL_FIELDS + LINK_FIELDS + "link_follow")
     if (version >= 2) fields.requireKeys(FULL_FIELDS)
     val defaults = Preferences()
     val hasLink = root.keys.any { it in LINK_FIELDS }
@@ -185,6 +185,7 @@ internal fun readFullConfig(root: ConfigObject, version: Int, repairLocalIconSiz
         mapSource = fields.enum("map_source", defaults.mapSource, MapSource.entries),
         fullMap = fields.boolean("full_map", defaults.fullMap),
         fixedCrop = fields.boolean("fixed_crop", defaults.fixedCrop),
+        linkFollow = readLinkFollow(root),
         squad = fields.strings("squad", defaults.squad).also { squad ->
             require(squad.all { it.isNotEmpty() && it == it.trim() }) { "队友名单不能含空名称或首尾空白" }
         },
@@ -199,6 +200,13 @@ internal fun readFullConfig(root: ConfigObject, version: Int, repairLocalIconSiz
     if (version == 1) return value.migrateCamera()
     require(value.migrateCamera() == value) { "固定裁切、自动放大和跟随本人不能同时启用，请只保留一项或全部关闭" }
     return value
+}
+
+internal fun readLinkFollow(root: ConfigObject): LinkFollowOptions {
+    val f = ConfigFields(ConfigFields(root).child("link_follow") ?: return LinkFollowOptions())
+    f.checkKeys(setOf("enabled", "pause_s", "zoom"), complete = true)
+    return LinkFollowOptions(f.boolean("enabled", false), f.int("pause_s", 3, LinkFollowOptions.PAUSE),
+        f.double("zoom", 2.0, LinkFollowOptions.ZOOM))
 }
 
 private fun readEffects(root: ConfigObject, version: Int): LinkEffects {
@@ -322,6 +330,7 @@ private fun configSummary(old: Preferences, next: Preferences, sourceVersion: In
     if (old.mapSource != next.mapSource || old.fullMap != next.fullMap || old.fixedCrop != next.fixedCrop) add("地图绘制与固定视角将更新")
     if (old.effects != next.effects) add("数据链图层与图标将更新")
     if (old.display != next.display) add("8111 显示与跟随偏好将更新")
+    if (old.linkFollow != next.linkFollow) add("数据链跟随本人、暂停时间或倍率将更新")
     if (old.info.players != next.info.players) add("玩家显示字段将更新")
     if (old.info.rockets != next.info.rockets) add("火箭弹显示与筛选将更新")
     if (old.info.bombs != next.info.bombs) add("炸弹显示与筛选将更新")
@@ -339,7 +348,7 @@ fun Preferences.reset(section: SettingsSection): Preferences {
         SettingsSection.CONNECTION -> copy(gameHost = d.gameHost, link = d.link)
         SettingsSection.IDENTITY -> copy(nickname = d.nickname, squad = d.squad)
         SettingsSection.MAP -> copy(mapSource = d.mapSource, fullMap = d.fullMap, fixedCrop = d.fixedCrop,
-            effects = d.effects, display = d.display)
+            effects = d.effects, display = d.display, linkFollow = d.linkFollow)
         SettingsSection.PLAYER_FIELDS -> copy(info = info.copy(players = d.info.players))
         SettingsSection.ROCKET_FIELDS -> copy(info = info.copy(rockets = info.rockets.copy(fields = d.info.rockets.fields)))
         SettingsSection.BOMB_FIELDS -> copy(info = info.copy(bombs = info.bombs.copy(fields = d.info.bombs.fields)))

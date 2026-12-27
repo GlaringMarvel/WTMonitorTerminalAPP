@@ -34,6 +34,7 @@ internal fun PlayerInfoPage(terminal: TerminalModel, back: () -> Unit) {
     val settings = terminal.settings
     val info = settings.value.info
     ScrollPage("玩家信息与探测圈", back) {
+        LinkFollowSection(terminal)
         SectionHeader("玩家与弹药共用")
         Panel {
             MapSwitch("开启探测圈", info.circleEnabled) { settings.updateInfo { copy(circleEnabled = it) } }
@@ -48,6 +49,27 @@ internal fun PlayerInfoPage(terminal: TerminalModel, back: () -> Unit) {
             settings.updateInfo { copy(players = players.edit()) }
         }
     }
+}
+
+@Composable
+private fun LinkFollowSection(terminal: TerminalModel) {
+    val settings = terminal.settings
+    val options = settings.value.linkFollow
+    val runtime = terminal.mapRuntime.state.collectAsState()
+    fun update(change: LinkFollowOptions.() -> LinkFollowOptions) =
+        terminal.changeCamera { it.copy(linkFollow = it.linkFollow.change()) }
+    SectionHeader("数据链本人跟随")
+    Panel {
+        MapSwitch("数据链跟随本人", options.enabled) { update { copy(enabled = it) } }
+        MapNumber("手动查看后暂停", options.pauseSeconds, LinkFollowOptions.PAUSE, " 秒") {
+            update { copy(pauseSeconds = it) }
+        }
+        MapNumber("跟随倍率", (options.zoom * 100).roundToInt(), 25..5000, "×", decimals = 2) {
+            update { copy(zoom = it / 100.0) }
+        }
+    }
+    Hint(if (options.enabled) runtime.value.followMessage.ifEmpty { "等待数据链" }
+        else "两种绘制方式均可跟随数据链本人。请先在「玩家 → 本机身份」填写本人昵称。")
 }
 
 @Composable
@@ -87,7 +109,7 @@ internal fun AmmoInfoPage(terminal: TerminalModel, back: () -> Unit) {
             DividerLine()
             MapSwitch("按距离筛选", ammo.distanceOn, ammo.draw) { update { copy(distanceOn = it) } }
             MapNumber("距离大于", (ammo.maxDistanceKm * 10).roundToInt(), distanceTenths, " km",
-                ammo.draw && ammo.distanceOn, tenths = true) { update { copy(maxDistanceKm = it / 10.0) } }
+                ammo.draw && ammo.distanceOn, decimals = 1) { update { copy(maxDistanceKm = it / 10.0) } }
         }
         Hint("满足任一已开启的条件就隐藏。等于阈值或缺少数据时，该条件不生效。")
         SectionHeader("${type.caption}信息")

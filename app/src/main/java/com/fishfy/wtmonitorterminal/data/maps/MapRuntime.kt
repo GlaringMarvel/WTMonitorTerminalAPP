@@ -4,9 +4,11 @@ import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import com.fishfy.wtmonitorterminal.data.game.*
 import com.fishfy.wtmonitorterminal.data.link.LinkStatus
+import com.fishfy.wtmonitorterminal.data.link.STALE_MS
 import com.fishfy.wtmonitorterminal.data.link.monotonic
 import com.fishfy.wtmonitorterminal.domain.*
 import com.fishfy.wtmonitorterminal.settings.MapSource
+import com.fishfy.wtmonitorterminal.settings.LinkFollowOptions
 import com.fishfy.wtmonitorterminal.settings.Preferences
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,11 @@ internal data class MapRuntimeState(
     val selected: LibraryMap? = null,
     val image: Bitmap? = null,
     val viewKey: String = "",
+    val sceneGeneration: Long = 0,
+    val cameraGeneration: Long = 0,
+    val followMessage: String = "",
+    val followSample: FollowSample? = null,
+    val followUntil: Long = 0L,
     val targetBounds: WorldBounds? = null,
     val grid: MapGrid? = null,
     val markers: List<MapMarker> = emptyList(),
@@ -49,6 +56,7 @@ internal data class MapRuntimeState(
 private data class FrameStamp(val stream: Long, val seq: Long, val mode: Int, val version: ULong, val fallback: Boolean)
 private fun LinkStatus.stamp() = snapshot?.let { FrameStamp(stream, it.seq, it.mode, it.modeVersion, it.fallback) }
 private data class KnownMap(val geometry: Geometry, val segments: JSONArray? = null)
+private data class Scene(val epoch: Long, val name: String?, val bounds: WorldBounds?, val raw: Geometry?)
 private fun List<MapMarker>.withoutZoneSweeps() = if (none { it.zoneSweep != null }) this else
     map { if (it.zoneSweep == null) it else it.copy(zoneSweep = null) }
 
@@ -63,6 +71,7 @@ internal class MapRuntime(
     private val scope: CoroutineScope,
     private val match: (suspend (ByteArray, List<LibraryMap>) -> LibraryMap?)? = null,
     private val readImage: (LibraryMap) -> Bitmap = { requireNotNull(it.directory).resolve("base.png").decodeMapImage(2048) },
+    private val saveZoom: (LinkFollowOptions, Double) -> Boolean = { _, _ -> true },
     private val now: () -> Long = ::monotonic
 ) {
     private val current = MutableStateFlow(MapRuntimeState())
@@ -101,7 +110,15 @@ internal class MapRuntime(
     private var blockedFrame: FrameStamp? = null
     private var battleBlockedFrame: FrameStamp? = null
     private var displayKey = ""
-    private var selectionKey = ""
+    private var scene: Scene? = null
+    private val follow = LinkPlayerFollow()
+    private var cameraGeneration = 0L
+    private var followWake: Job? = null
+    private var wakeAt: Long? = null
+    private var nickChanged: Long? = null
+    private var invalidTarget: FrameStamp? = null
+    private var mapVisible = true
+    private var pendingScene = false
     private var closed = false
     private var paused = false
     private var layout: PublicLayout? = null
@@ -130,9 +147,24 @@ internal class MapRuntime(
             gameTracks.clear(game.deaths)
             cancelProjection()
         }
-        if (preferences.display.follow != value.display.follow ||
+        val before = preferences.linkFollow
+        val next = value.linkFollow
+        if (preferences.nickname != value.nickname) {
+            if (rawLink.active || directory.frame != null) nickChanged = now()
+            invalidateTarget()
+        }
+        if (before.enabled != next.enabled) {
+            resetFollow()
+            manualCamera = false
+            wholeMap = false
+            autoView.reset()
+            if (!next.enabled || current.value.cropActive) current.value = current.value.copy(camera = Camera())
+        } else if (next.enabled && before.zoom != next.zoom && current.value.manualCamera) {
+            current.value = current.value.run { copy(camera = camera.copy(zoom = next.zoom)) }
+        }
+        if (!next.enabled && (preferences.display.follow != value.display.follow ||
             preferences.display.autoZoom != value.display.autoZoom || preferences.fixedCrop != value.fixedCrop ||
-            preferences.display.followZoom != value.display.followZoom || preferences.display.fill != value.display.fill) {
+            preferences.display.followZoom != value.display.followZoom || preferences.display.fill != value.display.fill)) {
             manualCamera = false
             wholeMap = false
             autoView.reset()
@@ -140,7 +172,7 @@ internal class MapRuntime(
         }
         preferences = value
         layersDirty = true
-        directory.accept(link.snapshot, link.stream, receivedAt(link), value.nickname, value.squad)
+        directory.accept(link.snapshot, link.stream, now(), value.nickname, value.squad, receivedAt(link))
         refresh()
     }
 
@@ -199,7 +231,7 @@ internal class MapRuntime(
         if (changedEpoch) {
             epoch = value.epoch
             known.clear()
-            selectionKey = ""
+            scene = null
             displayKey = ""
         }
         if (changedEpoch || changedSource || (battleBoundary && !recognizedDone)) {
@@ -217,21 +249,27 @@ internal class MapRuntime(
     }
 
     fun updateLink(value: LinkStatus): LinkStatus {
+        val previous = link
         rawLink = value
         val waiting = game.battleClosed || battleBlockedFrame != null && value.stamp() == battleBlockedFrame
         link = if (waiting && value.snapshot != null) value.copy(snapshot = null, label = "等待新一局数据") else value
         if (!waiting && value.snapshot != null) {
             battleBlockedFrame = null
             val before = directory.epoch
-            val accepted = directory.accept(value.snapshot, value.stream, receivedAt(value), preferences.nickname, preferences.squad)
+            val accepted = directory.accept(value.snapshot, value.stream, now(), preferences.nickname, preferences.squad,
+                receivedAt(value))
             if (directory.epoch != before) current.value = current.value.copy(quickActive = false, circleCenter = null)
             if (accepted !== value.snapshot) link = value.copy(snapshot = accepted)
+            val old = previous.snapshot
+            if (old != null && (previous.stream != value.stream || !value.snapshot.sameFeed(old) ||
+                    value.snapshot.seq < old.seq)) follow.lost()
         }
+        if (!liveStream(now())) invalidateTarget()
         refresh()
         return link
     }
 
-    private fun receivedAt(value: LinkStatus) = now() - (value.age ?: 0L).coerceAtLeast(0)
+    private fun receivedAt(value: LinkStatus) = value.receivedAt ?: (now() - (value.age ?: 0L).coerceAtLeast(0))
 
     fun refreshDirectory() = refresh()
 
@@ -258,6 +296,8 @@ internal class MapRuntime(
     }
 
     private fun clearBattle() {
+        resetFollow()
+        scene = null
         directory.boundary()
         linkTracks.boundary()
         clearProjection()
@@ -278,7 +318,11 @@ internal class MapRuntime(
         link = rawLink
         blockedFrame = null
         battleBlockedFrame = null
-        if (!sameSource) directory.boundary()
+        if (!sameSource) {
+            directory.boundary()
+            resetFollow()
+            if (preferences.linkFollow.enabled) current.value = current.value.copy(camera = Camera(), manualCamera = false)
+        } else follow.lost()
         linkTracks.boundary()
         refresh()
     }
@@ -297,6 +341,9 @@ internal class MapRuntime(
 
     fun pause() {
         if (paused) return
+        finishGesture(cameraGeneration)
+        invalidateTarget()
+        scheduleFollow(null)
         setQuick(false)
         if (layout != null) selectLayout(null)
         paused = true
@@ -323,12 +370,18 @@ internal class MapRuntime(
     }
 
     fun showWholeMap() {
+        if (preferences.linkFollow.enabled) {
+            follow.wholeMap(now())
+            applyFollow(current.value.copy(camera = Camera()), now())
+            return
+        }
         wholeMap = true
         manualCamera = true
         current.value = current.value.copy(camera = Camera(), manualCamera = true, cropActive = false)
     }
 
     fun resumeCamera() {
+        if (preferences.linkFollow.enabled) follow.resume()
         manualCamera = false
         wholeMap = false
         autoView.reset()
@@ -383,11 +436,103 @@ internal class MapRuntime(
 
     fun setCamera(value: Camera) {
         if (!value.cu.isFinite() || !value.cv.isFinite() || !value.zoom.isFinite()) return
+        if (preferences.linkFollow.enabled) {
+            transform(cameraGeneration, value, false)
+            finishGesture(cameraGeneration)
+            return
+        }
         manualCamera = true
-        current.value = current.value.copy(camera = value.copy(zoom = value.zoom.coerceIn(1.0, 16.0)), manualCamera = true)
+        current.value = current.value.copy(camera = value.copy(zoom = value.zoom.coerceIn(NORMAL_MAP_ZOOM)), manualCamera = true)
     }
 
     fun resetCamera() = showWholeMap()
+
+    private fun liveStream(time: Long): Boolean {
+        val frame = link.snapshot ?: return false
+        val received = link.receivedAt ?: return false
+        return link.active && !link.stale && time - received in 0L until STALE_MS &&
+            (if (frame.fallback) link.fallback else link.server != null)
+    }
+
+    private fun invalidateTarget() {
+        invalidTarget = link.stamp() ?: invalidTarget
+        linkTracks.breakSelfPath()
+        follow.lost()
+    }
+
+    // A queued pre-rename frame must not become the interpolation origin of the first valid frame either.
+    private fun targetBlocked() = invalidTarget == link.stamp() ||
+        nickChanged?.let { directory.receivedAt <= it } == true
+
+    private fun resetFollow() {
+        cameraGeneration++
+        follow.reset()
+        scheduleFollow(null)
+    }
+
+    fun mapVisible(visible: Boolean) {
+        if (mapVisible == visible || closed) return
+        mapVisible = visible
+        if (!visible) {
+            finishGesture(cameraGeneration)
+            scheduleFollow(null)
+        } else if (!paused && preferences.linkFollow.enabled) applyFollow(current.value, now())
+    }
+
+    fun transform(generation: Long, value: Camera, zoomChanged: Boolean) {
+        if (closed || paused || generation != cameraGeneration || !preferences.linkFollow.enabled ||
+            !value.cu.isFinite() || !value.cv.isFinite() || !value.zoom.isFinite()) return
+        val camera = value.copy(zoom = value.zoom.coerceIn(LinkFollowOptions.ZOOM))
+        if (camera == current.value.camera) return
+        follow.gesture(camera, zoomChanged)
+        applyFollow(current.value.copy(camera = camera), now())
+    }
+
+    fun finishGesture(generation: Long) {
+        if (closed || paused || generation != cameraGeneration || !preferences.linkFollow.enabled) return
+        val time = now()
+        val zoom = follow.release(time)
+        val options = preferences.linkFollow
+        if (zoom != null && zoom != options.zoom && saveZoom(options, zoom)) {
+            preferences = preferences.copy(linkFollow = options.copy(zoom = zoom))
+        }
+        applyFollow(current.value, time)
+    }
+
+    fun onFollowFrame(generation: Long, time: Long) {
+        if (!closed && !paused && mapVisible && generation == cameraGeneration && preferences.linkFollow.enabled)
+            applyFollow(current.value, time)
+    }
+
+    private fun scheduleFollow(deadline: Long?) {
+        if (wakeAt == deadline) return
+        followWake?.cancel()
+        wakeAt = deadline
+        followWake = if (deadline == null) null else scope.launch {
+            delay((deadline - now()).coerceAtLeast(1L))
+            wakeAt = null
+            val time = now()
+            if (!closed && !paused && mapVisible && preferences.linkFollow.enabled && time >= deadline)
+                applyFollow(current.value, time)
+        }
+    }
+
+    // Animation and timer callbacks revalidate the current frame without rebuilding any drawing layers.
+    private fun applyFollow(state: MapRuntimeState, time: Long) {
+        val bounds = state.targetBounds
+        val blocker = when {
+            preferences.nickname.isBlank() -> "请先在玩家页填写本人昵称"
+            pendingScene || bounds == null || !state.projectionAllowed || state.image == null -> "等待地图坐标"
+            !liveStream(time) || game.battleClosed || blockedFrame != null || battleBlockedFrame != null -> "等待数据链"
+            else -> null
+        }
+        val target = if (blocker == null && bounds != null && !targetBlocked())
+            link.followTarget(directory, bounds, linkTracks.takeIf { preferences.fullMap }, time) else null
+        val view = follow.view(time, state.camera, preferences.linkFollow, target, blocker ?: "等待本人")
+        scheduleFollow(if (mapVisible) view.wakeAt else null)
+        current.value = state.copy(camera = view.camera, manualCamera = view.manual, followMessage = view.message,
+            followSample = view.sample, followUntil = view.animateUntil, cameraGeneration = cameraGeneration)
+    }
 
     /** A different 8111 host invalidates previously learned map geometry. */
     fun resetGameSource() {
@@ -403,6 +548,7 @@ internal class MapRuntime(
 
     fun close() {
         closed = true
+        resetFollow()
         cancelRecognition()
         cancelImage()
         choiceToken = null
@@ -555,17 +701,26 @@ internal class MapRuntime(
             bounds != null -> "已启用目标地图坐标"
             else -> "等待地图坐标"
         }
-        val logicalKey = "${game.epoch}|${target?.scene ?: "raw:${live?.info}"}|${target?.directory}|${target?.area}"
-        val changedMap = selectionKey != logicalKey
+        // A temporary raw image or an undecoded library replacement is not a confirmed scene.
+        val nextScene = Scene(game.epoch, target?.scene, bounds, live?.info.takeIf { target == null })
+        val resolving = !recognizedDone || committing || local && image == null
+        val wasPending = pendingScene
+        pendingScene = resolving && scene != null && (manualEntry == null || manualEntry.scene == scene?.name)
+        if (pendingScene && !wasPending) {
+            blockedFrame = link.stamp()
+            follow.lost()
+        }
+        val changedMap = !pendingScene && scene != nextScene
         if (changedMap) {
-            selectionKey = logicalKey
+            scene = nextScene
+            resetFollow()
             blockedFrame = link.stamp()
             layout = null
             manualCamera = false
             wholeMap = false
             autoView.reset()
         }
-        val key = "$logicalKey|${if (image != null) System.identityHashCode(image) else 0}"
+        val key = "$nextScene|${target?.directory}|${if (image != null) System.identityHashCode(image) else 0}"
         val reproject = displayKey != key || current.value.targetBounds != bounds ||
             current.value.sourceScene != sourceEntry?.scene
         displayKey = key
@@ -579,13 +734,15 @@ internal class MapRuntime(
             time - it.received in 0..2000 }
         val layouts = if (preferences.fullMap) readyTarget?.layouts.orEmpty() else emptyList()
         if (layout != null && layout !in layouts) { layout = null; layersDirty = true }
-        val crop = preferences.fixedCrop && !preferences.display.follow && !wholeMap && grid != null
+        val crop = !preferences.linkFollow.enabled && preferences.fixedCrop && !preferences.display.follow && !wholeMap && grid != null
         val airMap = target?.let { it.kind == MapKind.AIR } ?: (live?.info?.hud == 0)
         current.value = current.value.copy(identity = identity, sourceScene = sourceEntry?.scene,
             selected = target, image = image, viewKey = key, targetBounds = bounds, grid = grid,
+            sceneGeneration = current.value.sceneGeneration + if (changedMap) 1 else 0,
+            cameraGeneration = cameraGeneration,
             projectionAllowed = bounds != null && readyTarget != null,
             message = message, sourceLabel = sourceLabel,
-            camera = if (changedMap || crop != current.value.cropActive) Camera() else current.value.camera,
+            camera = if (changedMap || !pendingScene && crop != current.value.cropActive) Camera() else current.value.camera,
             quickActive = !changedMap && current.value.quickActive,
             circleCenter = if (changedMap) null else current.value.circleCenter,
             manualSelection = manual != null, pairedMapAvailable = target?.let(::pairOf)?.let { imageKey(it) !in failedImages } == true,
@@ -595,10 +752,11 @@ internal class MapRuntime(
             markers = if (reproject) emptyList() else current.value.markers)
         // A map change blocks only projection of the old snapshot, never its player directory.
         val snapshot = link.snapshot
-        if (snapshot != null && bounds != null && (blockedFrame == null || link.stamp() != blockedFrame)) {
+        if (!pendingScene && snapshot != null && bounds != null && (blockedFrame == null || link.stamp() != blockedFrame)) {
             blockedFrame = null
             linkTracks.observe(snapshot, link.stream, time, bounds, preferences.fullMap, preferences.effects,
                 directory, link.stale, preferences.info)
+            if (targetBlocked()) linkTracks.breakSelfPath()
         } else linkTracks.tick(time, link.stale || snapshot == null)
         val input = RenderInput(key, sourceEntry?.scene, frame, sourceBounds, bounds ?: sourceBounds,
             readyTarget != null && readyTarget.scene != sourceEntry?.scene, gameRelated,
@@ -661,7 +819,8 @@ internal class MapRuntime(
         val display = preferences.display
         val frameAt = rawInput?.sourceFrame?.received?.takeIf { time - it in 0..2000 }
         val original = if (rawInput?.sourceFrame != null && frameAt == null) emptyList() else rawMarkers
-        val camera = if (state.image == null || state.cropActive || manualCamera || frameAt == null) state.camera else
+        val camera = if (preferences.linkFollow.enabled || pendingScene || state.image == null ||
+            state.cropActive || manualCamera || frameAt == null) state.camera else
             autoView.camera(state.camera, original, display, game.airborne, state.airMap, viewportWidth,
                 viewportHeight, state.image.width, state.image.height)
         if (layersDirty) {
@@ -697,6 +856,8 @@ internal class MapRuntime(
         }
         linkLayer = links
         layersDirty = false
-        current.value = state.copy(markers = markers, layout = layout, camera = camera)
+        val rendered = state.copy(markers = markers, layout = layout, camera = camera)
+        if (preferences.linkFollow.enabled) applyFollow(rendered, time)
+        else current.value = rendered.copy(followMessage = "", followSample = null, followUntil = 0)
     }
 }

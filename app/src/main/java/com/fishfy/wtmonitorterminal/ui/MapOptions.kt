@@ -54,16 +54,18 @@ internal fun MapSummary(label: String, value: String, enabled: Boolean = true, o
 /** Use a dialog so even a four-digit duration can be entered precisely on a narrow screen. */
 @Composable
 internal fun MapNumber(label: String, value: Int, range: IntRange, unit: String, enabled: Boolean = true,
-                      tenths: Boolean = false, change: (Int) -> Unit) {
-    fun format(n: Int) = if (tenths) "${n / 10}.${n % 10}" else n.toString()
+                      decimals: Int = 0, change: (Int) -> Unit) {
+    val scale = when (decimals) { 2 -> 100; 1 -> 10; else -> 1 }
+    fun format(n: Int) = if (scale == 1) n.toString()
+        else "${n / scale}.${(n % scale).toString().padStart(decimals, '0')}"
     var input by rememberSaveable { mutableStateOf<String?>(null) }
     MapSummary(label, format(value) + unit, enabled) { input = format(value) }
     if (input != null) {
         val text = input.orEmpty()
-        val number = if (!tenths) text.toIntOrNull() else {
+        val number = if (scale == 1) text.toIntOrNull() else {
             val decimal = text.replace(',', '.')
-            if (decimal.matches(Regex("[0-9]+(\\.[0-9])?"))) {
-                decimal.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { (it * 10).roundToInt() }
+            if (decimal.matches(Regex("[0-9]+(\\.[0-9]{1,$decimals})?"))) {
+                decimal.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { (it * scale).roundToInt() }
             } else null
         }
         val valid = number != null && number in range
@@ -77,13 +79,17 @@ internal fun MapNumber(label: String, value: Int, range: IntRange, unit: String,
                         trailingIcon = if (range.first < 0) ({
                             TextButton({ input = if (text.startsWith('-')) text.drop(1) else "-$text" }) { Text("±") }
                         }) else null,
-                        keyboardOptions = KeyboardOptions(keyboardType = if (tenths) KeyboardType.Decimal else KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = if (scale > 1) KeyboardType.Decimal else KeyboardType.Number),
                         isError = !valid && text.isNotEmpty())
-                    if (!valid) Hint(if (tenths) "请输入范围内的数值，最多一位小数。" else "请输入范围内的整数。")
+                    if (!valid) Hint(when (decimals) {
+                        2 -> "请输入范围内的数值，最多两位小数。"
+                        1 -> "请输入范围内的数值，最多一位小数。"
+                        else -> "请输入范围内的整数。"
+                    })
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton({ input = null }) { Text("取消") }
                         TextButton(enabled = enabled && valid, onClick = {
-                            if (number != null && number in range) change(number)
+                            if (number != null && number in range && number != value) change(number)
                             input = null
                         }) { Text("确定") }
                     }
@@ -101,7 +107,8 @@ internal fun MapDisplayPage(terminal: TerminalModel, back: () -> Unit, openSetti
     val map = terminal.mapRuntime
     val state by map.state.collectAsState()
     fun update(change: MapDisplay.() -> MapDisplay) = settings.change { it.copy(display = it.display.change()) }
-    val auto = !p.fixedCrop && !display.follow && display.autoZoom
+    val linked = p.linkFollow.enabled
+    val auto = !linked && !p.fixedCrop && !display.follow && display.autoZoom
     val original = !p.fullMap
     ScrollPage("地图显示", back) {
         SectionHeader("战局信息")
@@ -113,22 +120,28 @@ internal fun MapDisplayPage(terminal: TerminalModel, back: () -> Unit, openSetti
 
         SectionHeader("视角")
         Panel {
-            MapSwitch("固定裁切", p.fixedCrop) { on ->
-                settings.change { it.copy(fixedCrop = on,
+            MapSwitch("数据链跟随本人", linked) { on ->
+                terminal.changeCamera { it.copy(linkFollow = it.linkFollow.copy(enabled = on)) }
+            }
+            MapSwitch("固定裁切", !linked && p.fixedCrop) { on ->
+                terminal.changeCamera { it.copy(fixedCrop = on, linkFollow = it.linkFollow.copy(enabled = false),
                     display = if (on) it.display.copy(follow = false, autoZoom = false) else it.display) }
             }
             MapSwitch("自动放大地图", auto) { on ->
-                settings.change { it.copy(fixedCrop = false, display = it.display.copy(autoZoom = on, follow = false)) }
+                terminal.changeCamera { it.copy(fixedCrop = false, linkFollow = it.linkFollow.copy(enabled = false),
+                    display = it.display.copy(autoZoom = on, follow = false)) }
             }
             MapNumber("自动放大比例", display.fill, 30..100, "%", auto) { update { copy(fill = it) } }
             MapSwitch("靠近边缘时平移", display.edgePan, auto) { update { copy(edgePan = it) } }
-            MapSwitch("跟随本人", display.follow) { on ->
-                settings.change { it.copy(fixedCrop = false, display = it.display.copy(follow = on, autoZoom = false)) }
+            MapSwitch("跟随本人", !linked && display.follow) { on ->
+                terminal.changeCamera { it.copy(fixedCrop = false, linkFollow = it.linkFollow.copy(enabled = false),
+                    display = it.display.copy(follow = on, autoZoom = false)) }
             }
-            MapNumber("跟随倍率", (display.followZoom * 10).roundToInt(), 10..100, "×", display.follow,
-                tenths = true) { update { copy(followZoom = it / 10.0) } }
+            MapNumber("跟随倍率", (display.followZoom * 10).roundToInt(), 10..100, "×", !linked && display.follow,
+                decimals = 1) { update { copy(followZoom = it / 10.0) } }
         }
         Hint(when {
+            linked -> "数据链视角 · ${state.followMessage}。在「玩家信息与探测圈」调整暂停时间和倍率。关闭后恢复原视角。"
             state.manualCamera -> "已手动接管视角。恢复后将重新应用上方设置。"
             p.fixedCrop && !state.cropActive -> "等待目标地图的真实网格，暂时显示整图。"
             p.fixedCrop -> "按目标地图的真实网格裁切，保留边缘的不完整网格。"

@@ -3,6 +3,7 @@ package com.fishfy.wtmonitorterminal.data.link
 import com.fishfy.wtmonitorterminal.settings.LinkConfig
 import com.fishfy.wtmonitorterminal.settings.newClientId
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
@@ -14,6 +15,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicReference
 
 class SessionTest {
     private val loopback = InetAddress.getByName("127.0.0.1")
@@ -214,14 +216,17 @@ class SessionTest {
                     assertNull(waiting.snapshot)
                     reject.complete(Unit)
                     val degraded = report.first { it.fallback && !it.stale }
+                    assertTrue(requireNotNull(degraded.receivedAt) <= monotonic())
                     assertEquals("fallback", degraded.snapshot!!.players.single().name)
                     assertTrue(degraded.snapshot.units.isEmpty())
                     assertTrue(degraded.problem.contains("配额"))
                     assertFalse(degraded.full)
                     val expired = report.first { it.stale }
+                    assertEquals(degraded.receivedAt, expired.receivedAt)
                     assertEquals(1L, expired.snapshot?.seq)
                     askedToStop.await()
                     val full = report.first { it.full && it.closingFallback }
+                    assertTrue(requireNotNull(full.receivedAt) > requireNotNull(degraded.receivedAt))
                     assertEquals("normal", full.snapshot!!.players.single().name)
                     assertEquals(1, full.snapshot.units.size)
                     assertEquals(2L, full.snapshot.seq)
@@ -240,14 +245,66 @@ class SessionTest {
         } }
     }
 
+    private suspend fun checkNickUpdates(nick: AtomicReference<String>, stats: Channel<String>) {
+        val name = "切换 / 玩家+"
+        val expected = "nick=${encodeNick(name)}"
+        withTimeout(4000) {
+            nick.set(name)
+            assertEquals(expected, stats.receive())
+            nick.set("")
+            assertEquals("nick=", stats.receive())
+            nick.set(name)
+            assertEquals(expected, stats.receive())
+        }
+    }
+
+    @Test fun clearDuringHandshakeIsSentOnlyOnceOnTheFallbackHeartbeat() = runBlocking {
+        listener().use { hb ->
+            val nick = AtomicReference("Pilot One")
+            val session = launch { client(hb.localPort) { nick.get() }.run {} }
+            try {
+                withContext(Dispatchers.IO) {
+                    hb.accept().use { peer ->
+                        val input = peer.reader()
+                        val out = peer.getOutputStream()
+                        assertEquals("Pilot%20One", input.receive(HELLO).fields()["nick"])
+                        nick.set("  ")
+                        out.send(WELCOME, "v=3 sid=s tok=t ttl=60 hb=200")
+                        val updates = mutableListOf<String>()
+                        var pings = 0
+                        var fallback = false
+                        while (pings < 3) {
+                            val packet = input.receive(PING, STATS, FB_ON)
+                            when (packet.type) {
+                                PING -> {
+                                    out.send(PONG, packet.payload.decodeToString())
+                                    pings++
+                                }
+                                STATS -> updates.add(packet.payload.decodeToString())
+                                FB_ON -> {
+                                    fallback = true
+                                    out.packet(snap(1, flags = 3, version = 3))
+                                }
+                            }
+                        }
+                        assertTrue(fallback)
+                        assertEquals(listOf("nick="), updates)
+                    }
+                }
+            } finally {
+                session.cancelAndJoin()
+            }
+        }
+    }
+
     @Test fun v3Lz4SessionDecodesCompressedAndPlainFramesAndReportsNick() = runBlocking {
         listener().use { hb -> listener().use { data ->
             val report = MutableStateFlow(LinkStatus())
             val seen = java.util.Collections.synchronizedList(mutableListOf<Snapshot>())
-            val nick = java.util.concurrent.atomic.AtomicReference("Test Pilot+1")
+            val nick = AtomicReference("Test Pilot+1")
             val helloFields = CompletableDeferred<Map<String, String>>()
             val dhelloFields = CompletableDeferred<Map<String, String>>()
-            val stats = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
+            val stats = Channel<String>(Channel.UNLIMITED)
             val session = launch {
                 client(hb.localPort) { nick.get() }.run {
                     report.value = it
@@ -266,7 +323,7 @@ class SessionTest {
                             val packet = input.receive(PING, STATS, FB_ON, FB_OFF)
                             when (packet.type) {
                                 PING -> out.send(PONG, packet.payload.decodeToString())
-                                STATS -> stats.add(packet.fields())
+                                STATS -> stats.send(packet.payload.decodeToString())
                                 FB_ON -> { }
                                 FB_OFF -> out.send(CTRL, "cmd=fb_off_ack")
                             }
@@ -315,9 +372,7 @@ class SessionTest {
                 assertEquals("1", dhello["lz4"])
                 assertEquals("s3", dhello["sid"])
 
-                nick.set("切换 / 玩家+")
-                val encoded = encodeNick(nick.get())
-                withTimeout(4000) { while (stats.none { it["nick"] == encoded }) delay(20) }
+                checkNickUpdates(nick, stats)
             } finally {
                 session.cancelAndJoin()
                 heart.cancelAndJoin()
@@ -331,7 +386,9 @@ class SessionTest {
             val report = MutableStateFlow(LinkStatus())
             val hellos = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
             val dhello = CompletableDeferred<Map<String, String>>()
-            val session = launch { client(hb.localPort).run { report.value = it } }
+            val nick = AtomicReference("")
+            val stats = Channel<String>(Channel.UNLIMITED)
+            val session = launch { client(hb.localPort) { nick.get() }.run { report.value = it } }
             val heart = launch(Dispatchers.IO) {
                 hb.accept().use { peer ->
                     hellos.add(peer.reader().receive(HELLO).fields())
@@ -348,7 +405,7 @@ class SessionTest {
                             val packet = input.receive(PING, STATS, FB_ON, FB_OFF)
                             when (packet.type) {
                                 PING -> out.send(PONG, packet.payload.decodeToString())
-                                STATS -> { }
+                                STATS -> stats.send(packet.payload.decodeToString())
                                 FB_ON -> { }
                                 FB_OFF -> out.send(CTRL, "cmd=fb_off_ack")
                             }
@@ -382,11 +439,13 @@ class SessionTest {
 
                 withTimeout(2000) { while (hellos.size < 2) delay(20) }
                 assertEquals(listOf("3", "2"), hellos.map { it["v"] })
+                assertTrue(hellos.none { it.containsKey("nick") })
                 assertEquals("1", hellos[0]["lz4"])
                 assertNull(hellos[1]["lz4"])
                 val dhelloFields = withTimeout(2000) { dhello.await() }
                 assertEquals("2", dhelloFields["v"])
                 assertNull(dhelloFields["lz4"])
+                checkNickUpdates(nick, stats)
             } finally {
                 session.cancelAndJoin()
                 heart.cancelAndJoin()

@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.foundation.background
@@ -20,6 +21,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -31,6 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.fishfy.wtmonitorterminal.settings.MapWindowOptions
 import com.fishfy.wtmonitorterminal.settings.Orientation
 import com.fishfy.wtmonitorterminal.ui.*
 
@@ -42,6 +48,8 @@ enum class Detail { Game, Link, Library, MapSettings, MapDisplay, PlayerInfo, Am
 
 class MainActivity : ComponentActivity() {
     private var foreground by mutableStateOf(false)
+    private var inputSession by mutableIntStateOf(0)
+    private var immersiveBars: WindowInsetsControllerCompat? = null
     private val terminal by viewModels<TerminalModel> {
         viewModelFactory { initializer { TerminalModel(application) } }
     }
@@ -58,11 +66,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) terminal.mapRuntime.cancelHold()
+        if (hasFocus) immersiveBars?.hide(WindowInsetsCompat.Type.systemBars())
+        else {
+            inputSession++
+            terminal.mapRuntime.cancelHold()
+        }
     }
 
     override fun onPause() {
         foreground = false
+        inputSession++
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         terminal.mapRuntime.cancelHold()
         super.onPause()
@@ -97,13 +110,24 @@ class MainActivity : ComponentActivity() {
             // The map summary can open settings, then the library. Back unwinds one page at a time.
             var path by rememberSaveable { mutableStateOf(emptyList<Detail>()) }
             val detail = path.lastOrNull()
+            val mapHome = tab == Tab.Map && detail == null
+            SideEffect { terminal.mapRuntime.mapVisible(mapHome && foreground) }
+            // Only image availability affects the shell. The map reads the full state itself.
+            val runtime = terminal.mapRuntime.state.collectAsState()
+            val hasImage by remember(runtime) { derivedStateOf { runtime.value.image != null } }
+            val mapWindow = if (mapHome && hasImage) settings.mapWindow else MapWindowOptions()
             val navigate: (Detail) -> Unit = { path = path + it }
             val back = {
                 if (detail == Detail.MapUpdate) terminal.library.cancelUpdate()
                 path = path.dropLast(1)
             }
-            BackHandler(detail != null || tab != Tab.Map) {
-                if (detail != null) back() else tab = Tab.Map
+            BackHandler(!mapHome || mapWindow.fullscreen || mapWindow.panelsHidden) {
+                when {
+                    detail != null -> back()
+                    tab != Tab.Map -> tab = Tab.Map
+                    mapWindow.fullscreen -> settings.setMapFullscreen(false)
+                    mapWindow.panelsHidden -> settings.setMapPanelsHidden(false)
+                }
             }
             LaunchedEffect(prefs.orientation) {
                 requestedOrientation = when (prefs.orientation) {
@@ -113,13 +137,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val light = if (prefs.followSystemTheme) !isSystemInDarkTheme() else prefs.light
+            val bars = remember { WindowCompat.getInsetsController(window, window.decorView) }
             LaunchedEffect(light) {
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = light
-                    isAppearanceLightNavigationBars = light
+                bars.isAppearanceLightStatusBars = light
+                bars.isAppearanceLightNavigationBars = light
+            }
+            if (mapWindow.fullscreen) {
+                LifecycleResumeEffect(bars) {
+                    val previous = bars.systemBarsBehavior
+                    immersiveBars = bars
+                    bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    bars.hide(WindowInsetsCompat.Type.systemBars())
+                    onPauseOrDispose {
+                        immersiveBars = null
+                        bars.systemBarsBehavior = previous
+                        bars.show(WindowInsetsCompat.Type.systemBars())
+                    }
                 }
             }
-            val awake = foreground && prefs.keepAwake && tab == Tab.Map && detail == null
+            val awake = foreground && prefs.keepAwake && mapHome
             SideEffect {
                 val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 if (awake != (window.attributes.flags and flag != 0)) {
@@ -127,7 +163,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
             TerminalTheme(light) {
-                BoxWithConstraints(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
+                if (terminal.cameraSaveFailed.value) {
+                    val dismiss = { terminal.cameraSaveFailed.value = false }
+                    AlertDialog(onDismissRequest = dismiss, text = { Text(CONFIG_SAVE_ERROR) },
+                        confirmButton = { TextButton(dismiss) { Text("关闭") } })
+                }
+                // Transient bars overlay the map without resizing it. Physical obstructions still apply.
+                val frame = Modifier.fillMaxSize().background(colors.background)
+                val safeFrame = if (mapWindow.fullscreen) frame.windowInsetsPadding(
+                    WindowInsets.displayCutout.union(WindowInsets.waterfall).union(WindowInsets.captionBar)
+                ) else frame.safeDrawingPadding()
+                BoxWithConstraints(safeFrame) {
                     val wide = maxWidth > maxHeight && maxWidth >= 560.dp
                     val select: (Tab) -> Unit = { tab = it }
                     when (detail) {
@@ -145,23 +191,23 @@ class MainActivity : ComponentActivity() {
                         Detail.Config -> ConfigPage(terminal, back)
                         Detail.MapUpdate -> MapUpdatePage(terminal, back, requestLan)
                         null -> Row(Modifier.fillMaxSize()) {
-                            if (wide) Column(Modifier.width(84.dp).fillMaxHeight().verticalScroll(rememberScrollState()).selectableGroup(),
+                            if (wide && !mapWindow.fullscreen) Column(Modifier.width(84.dp).fillMaxHeight().verticalScroll(rememberScrollState()).selectableGroup(),
                                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Tab.entries.forEach { NavItem(it, tab, select) }
                             }
                             Column(Modifier.weight(1f)) {
-                                val edges = if (tab == Tab.Map) Modifier.windowInsetsPadding(
+                                val edges = if (mapHome && !mapWindow.fullscreen) Modifier.windowInsetsPadding(
                                     WindowInsets.safeGestures.only(WindowInsetsSides.Horizontal)) else Modifier
                                 Box(Modifier.weight(1f).then(edges)) {
                                     when (tab) {
-                                        Tab.Map -> MapPage(terminal, navigate)
+                                        Tab.Map -> MapPage(terminal, runtime, mapWindow.panelsHidden, inputSession, navigate)
                                         Tab.Players -> playerPageState.SaveableStateProvider(Tab.Players.name) {
                                             PlayersPage(terminal, navigate)
                                         }
                                         Tab.Settings -> SettingsPage(terminal, navigate)
                                     }
                                 }
-                                if (!wide) Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 5.dp),
+                                if (!wide && !mapWindow.fullscreen) Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 5.dp),
                                     horizontalArrangement = Arrangement.SpaceEvenly) {
                                     Tab.entries.forEach { NavItem(it, tab, select, Modifier.weight(1f)) }
                                 }

@@ -93,8 +93,9 @@ internal class PlayerDirectory {
     private var nickname = ""
     private var squad = emptySet<String>()
 
-    /** now 是该帧的本机单调接收毫秒；重复上报只更新设置或过期状态，不能给旧数据续期。 */
-    fun accept(frame: Snapshot?, stream: Long, now: Long, nickname: String, squad: Set<String>): Snapshot? {
+    /** received 是读包时刻，now 是处理时刻。排队和重复上报都不能给数据续期。 */
+    fun accept(frame: Snapshot?, stream: Long, now: Long, nickname: String, squad: Set<String>,
+               received: Long = now): Snapshot? {
         val old = this.frame
         val newFeed = frame != null && (old == null || this.stream != stream || !frame.sameFeed(old))
         val fresh = frame != null && (newFeed || frame.seq != old?.seq)
@@ -108,9 +109,10 @@ internal class PlayerDirectory {
             if (marks.isNotEmpty()) marks.retainAll(frame.players.mapTo(mutableSetOf()) { it.id })
             this.frame = frame
             this.stream = stream
-            receivedAt = now
+            receivedAt = received
             stale = false
-        } else tick(now)
+        }
+        tick(now)
         if (fresh || this.nickname != nickname || this.squad != squad) {
             this.nickname = nickname
             this.squad = squad

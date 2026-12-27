@@ -21,7 +21,9 @@ data class LinkStatus(
     val bytesPerSecond: Long = 0, val snapshot: Snapshot? = null, val problem: String = "",
     val closingFallback: Boolean = false, val stream: Long = 0,
     /** 当前协商的下游协议版本（2/3）；0 = 尚未完成心跳握手。 */
-    val protocol: Int = 0, val lz4: Boolean = false
+    val protocol: Int = 0, val lz4: Boolean = false,
+    /** SNAP read time on the local monotonic clock, before decoding and either delivery queue. */
+    val receivedAt: Long? = null
 ) {
     val full get() = server != null && !stale && snapshot?.fallback == false
     val short get() = when {

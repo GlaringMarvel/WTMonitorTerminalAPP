@@ -49,6 +49,34 @@ class P5PlayersUiTest {
 
     private fun click(label: String) = ui.onNodeWithText(label).performClick()
 
+    @Test fun clearingNicknameOnlyDropsTheLocalIdentityAfterSaving() {
+        val terminal = ui.runOnIdle { ViewModelProvider(ui.activity)[TerminalModel::class.java] }
+        val runtime = terminal.mapRuntime
+        val frame = rosterFrame(1, testWing)
+        ui.runOnIdle {
+            assertTrue(terminal.settings.change { it.copy(nickname = "Wing Man", squad = setOf("Fox")) })
+            runtime.updateLink(status.value.copy(snapshot = frame))
+        }
+        click("玩家")
+        fun clearDraft() {
+            click("本人昵称")
+            ui.onNodeWithContentDescription("清空").performClick()
+            ui.runOnIdle { assertSame(testWing, runtime.directory.identity.me) }
+        }
+        clearDraft()
+        click("取消")
+        ui.runOnIdle { assertEquals("Wing Man", terminal.settings.value.nickname) }
+        clearDraft()
+        click("保存")
+        ui.onNodeWithText("未设置本人昵称，请填写游戏昵称。").assertIsDisplayed()
+        ui.runOnIdle {
+            assertEquals("", terminal.settings.value.nickname)
+            assertNull(runtime.directory.identity.me)
+            assertSame(frame, runtime.directory.frame)
+            assertEquals(setOf("Fox"), terminal.settings.value.squad)
+        }
+    }
+
     @Test fun returningFromMapAndRecreatingTheActivityKeepSideSearchAndDeathFilter() {
         ui.runOnIdle {
             val runtime = ViewModelProvider(ui.activity)[TerminalModel::class.java].mapRuntime

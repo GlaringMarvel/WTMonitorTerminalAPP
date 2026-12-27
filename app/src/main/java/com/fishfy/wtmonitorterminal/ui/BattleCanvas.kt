@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,7 @@ import com.fishfy.wtmonitorterminal.data.maps.PublicLayoutBounds
 import com.fishfy.wtmonitorterminal.domain.*
 import com.fishfy.wtmonitorterminal.settings.AmmoOptions
 import com.fishfy.wtmonitorterminal.settings.LinkEffects
+import com.fishfy.wtmonitorterminal.settings.LinkFollowOptions
 import com.fishfy.wtmonitorterminal.settings.MapDisplay
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -43,7 +45,13 @@ internal val BattleCircleCenter = SemanticsPropertyKey<Offset>("BattleCircleCent
 
 private class CanvasCameraInput(var current: Camera) {
     var supplied = current
+    var manual = false
 }
+
+internal class FollowControls(
+    val transform: (Camera, Boolean) -> Unit, val finish: () -> Unit,
+    val reset: () -> Unit, val frame: (Long) -> Unit
+)
 
 // The probe belongs to the canvas, not to the projected or cropped image.
 private class CanvasCircle(private val size: IntSize, density: Float, percent: Int) {
@@ -66,8 +74,11 @@ internal fun BattleCanvas(
     effects: LinkEffects = LinkEffects(), display: MapDisplay = MapDisplay(), airMap: Boolean = false,
     layout: PublicLayoutBounds? = null, quick: Boolean = false, circleEnabled: Boolean = false,
     radiusPercent: Int = 15, circleCenter: Offset? = null, onCircle: (Offset) -> Unit = {},
-    rocketSize: Int = AmmoOptions.DEFAULT_ICON_SIZE, bombSize: Int = AmmoOptions.DEFAULT_ICON_SIZE
+    rocketSize: Int = AmmoOptions.DEFAULT_ICON_SIZE, bombSize: Int = AmmoOptions.DEFAULT_ICON_SIZE,
+    overlay: MapOverlay? = null, scene: Long = 0, inputSession: Int = 0,
+    follow: FollowControls? = null, followUntil: Long = 0, sample: FollowSample? = null
 ) {
+    val zoomRange = if (follow != null) LinkFollowOptions.ZOOM else NORMAL_MAP_ZOOM
     val bitmap = remember(image) { image.asImageBitmap() }
     val symbols = remember { MapSymbols() }
     val density = LocalDensity.current.density
@@ -86,20 +97,24 @@ internal fun BattleCanvas(
         end to contested
     }
     var drawTime by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(until, sweeping) {
+    val animateUntil = maxOf(until, followUntil)
+    val followFrame by rememberUpdatedState(follow?.frame)
+    LaunchedEffect(animateUntil, sweeping, followUntil, follow) {
         // 位移和装填补间按帧绘制；只有扇区时限频。使用与网络时间戳相同的单调时钟。
-        while (drawTime < until || sweeping) {
-            if (drawTime >= until) delay(50L)
+        while (drawTime < animateUntil || sweeping) {
+            if (drawTime >= animateUntil) delay(50L)
+            val advance = drawTime < followUntil
             drawTime = withFrameNanos { monotonic() }
+            if (advance) followFrame?.invoke(drawTime)
         }
     }
     val update by rememberUpdatedState(onCamera)
     val currentGrid by rememberUpdatedState(grid)
     val currentCrop by rememberUpdatedState(crop)
     // Multiple pointer events can arrive before the parent recomposes with the new camera.
-    val input = remember(image) { CanvasCameraInput(camera) }
+    val input = remember(scene, follow) { CanvasCameraInput(camera) }
     SideEffect {
-        if (input.supplied != camera) {
+        if (!input.manual && input.supplied != camera) {
             input.supplied = camera
             input.current = camera
         }
@@ -117,20 +132,26 @@ internal fun BattleCanvas(
     }
     val semanticView = if (canvasSize.width > 0 && canvasSize.height > 0)
         MapViewport(canvasSize.width, canvasSize.height, image.width, image.height,
-            camera, grid.takeIf { crop }) else null
+            camera, grid.takeIf { crop }, zoomRange) else null
     Canvas(modifier.testTag("battle-canvas").onSizeChanged { canvasSize = it }.semantics {
         contentDescription = "战场地图"
+        if (overlay != null && !overlay.visible) onClick("显示地图操作") { overlay.display(true); true }
         this[BattleCanvasCamera] = semanticView?.camera ?: camera
         this[BattleCanvasCropped] = crop && grid != null
         if (probeCenter != null) this[BattleCircleCenter] = probeCenter
         semanticView?.visible()?.let { this[BattleCanvasVisibleMap] = it }
     }
-        .pointerInput(image, circle) {
+        .pointerInput(scene, inputSession, overlay, canvasSize, image.width, image.height, circle, follow) {
             var lastTapTime: Long? = null
             var lastTapPosition = Offset.Zero
             // One detector owns taps and transforms, so a tap detector cannot consume a drag's down.
-            awaitEachGesture {
+            try { awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                overlay?.mapDown()
+                val elapsed = lastTapTime?.let { down.uptimeMillis - it }
+                val second = elapsed != null && elapsed in viewConfiguration.doubleTapMinTimeMillis..
+                    viewConfiguration.doubleTapTimeoutMillis &&
+                    (down.position - lastTapPosition).getDistance() <= viewConfiguration.touchSlop * 2
                 // Hit-test once. A second canvas pointer hands this gesture to the map until all lift.
                 val grip = currentCenter?.takeIf { circle != null && (down.position - it).getDistance() <= circle.handle }
                 var accumulatedPan = Offset.Zero
@@ -142,6 +163,8 @@ internal fun BattleCanvas(
                 var upPosition = down.position
                 do {
                     val event = awaitPointerEvent()
+                    if (event.changes.any { it.position.x !in 0f..size.width.toFloat() ||
+                            it.position.y !in 0f..size.height.toFloat() }) cancelled = true
                     if (event.changes.any { it.isConsumed }) {
                         cancelled = true
                         break
@@ -175,11 +198,17 @@ internal fun BattleCanvas(
                             // or leaving therefore cannot shift the focus or create a synthetic pan.
                             val focus = event.calculateCentroid(useCurrent = false)
                             val view = MapViewport(size.width, size.height, image.width, image.height,
-                                input.current, currentGrid.takeIf { currentCrop })
+                                input.current, currentGrid.takeIf { currentCrop }, zoomRange)
                             val next = view.gesture(focus.x.toDouble(), focus.y.toDouble(),
                                 pan.x.toDouble(), pan.y.toDouble(), zoom.toDouble())
-                            input.current = next
-                            update(next)
+                            if (follow == null) {
+                                input.current = next
+                                update(next)
+                            } else if (next != view.camera) {
+                                input.current = next
+                                input.manual = true
+                                follow.transform(next, next.zoom != view.camera.zoom)
+                            }
                         }
                         event.changes.forEach { it.consume() }
                     }
@@ -191,24 +220,28 @@ internal fun BattleCanvas(
                 val tapped = !cancelled && !transforming && !multiplePointers &&
                     upTime - down.uptimeMillis <= viewConfiguration.longPressTimeoutMillis &&
                     (upPosition - down.position).getDistance() <= viewConfiguration.touchSlop
-                if (tapped) {
-                    val elapsed = lastTapTime?.let { down.uptimeMillis - it }
-                    if (elapsed != null && elapsed in viewConfiguration.doubleTapMinTimeMillis..
-                        viewConfiguration.doubleTapTimeoutMillis &&
-                        (down.position - lastTapPosition).getDistance() <= viewConfiguration.touchSlop * 2) {
-                        input.current = Camera()
-                        update(input.current)
-                        lastTapTime = null
-                    } else {
-                        lastTapTime = upTime
-                        lastTapPosition = upPosition
-                    }
-                } else lastTapTime = null
+                if (tapped && second) {
+                    input.current = Camera()
+                    if (follow != null) follow.reset() else update(input.current)
+                }
+                if (input.manual) {
+                    input.manual = false
+                    follow?.finish?.invoke()
+                }
+                lastTapTime = upTime.takeIf { tapped && !second }
+                lastTapPosition = upPosition
+                overlay?.mapUp(if (lastTapTime != null) viewConfiguration.doubleTapTimeoutMillis else null)
+            } } finally {
+                if (input.manual) {
+                    input.manual = false
+                    follow?.finish?.invoke()
+                }
+                overlay?.cancelInput()
             }
         }) {
         if (size.width < 1f || size.height < 1f) return@Canvas
         val view = MapViewport(size.width.toInt(), size.height.toInt(), image.width, image.height,
-            camera, grid.takeIf { crop })
+            camera, grid.takeIf { crop }, zoomRange)
         val region = view.visible() ?: return@Canvas
         val left = view.x(region.left).toFloat()
         val top = view.y(region.top).toFloat()
@@ -253,7 +286,7 @@ internal fun BattleCanvas(
             }
             symbols.draw(this, markers, maxOf(drawTime, monotonic()), effects, airMap, view,
                 quick = quick, circleCenter = probeCenter, circleRadius = circle?.radius ?: 0f,
-                rocketSize = rocketSize, bombSize = bombSize, project = ::project)
+                rocketSize = rocketSize, bombSize = bombSize, sample = sample, project = ::project)
         }
         if (circle != null && probeCenter != null) clipRect {
             fun ring(radius: Float) {

@@ -11,9 +11,12 @@ internal data class VisibleMap(val left: Double, val top: Double, val right: Dou
 
 internal data class EdgeArrow(val x: Double, val y: Double, val angle: Float)
 
+internal val NORMAL_MAP_ZOOM = 1.0..16.0
+
 internal class MapViewport(
     private val width: Int, private val height: Int,
-    imageWidth: Int, imageHeight: Int, requested: Camera, grid: MapGrid? = null
+    imageWidth: Int, imageHeight: Int, requested: Camera, grid: MapGrid? = null,
+    private val zoomRange: ClosedFloatingPointRange<Double> = NORMAL_MAP_ZOOM
 ) {
     init { require(width > 0 && height > 0 && imageWidth > 0 && imageHeight > 0) }
 
@@ -30,7 +33,7 @@ internal class MapViewport(
             return if (half >= (high - low) * .5 || !center.isFinite()) middle
                 else center.coerceIn(low + half, high - half)
         }
-        val z = if (zoom.isFinite()) zoom.coerceIn(1.0, 16.0) else 1.0
+        val z = if (zoom.isFinite()) zoom.coerceIn(zoomRange) else 1.0
         return Camera(axis(cu, width / (2 * fitWidth * z), bounds.left, bounds.right),
             axis(cv, height / (2 * fitHeight * z), bounds.top, bounds.bottom), z)
     }
@@ -51,7 +54,7 @@ internal class MapViewport(
         if (!factor.isFinite() || factor <= 0.0 || !x.isFinite() || !y.isFinite() ||
             !panX.isFinite() || !panY.isFinite()) return camera
         val anchor = uv(x, y)
-        val zoom = (camera.zoom * factor).coerceIn(1.0, 16.0)
+        val zoom = (camera.zoom * factor).coerceIn(zoomRange)
         return bounded(anchor.u - (x + panX - width * .5) / (fitWidth * zoom),
             anchor.v - (y + panY - height * .5) / (fitHeight * zoom), zoom)
     }

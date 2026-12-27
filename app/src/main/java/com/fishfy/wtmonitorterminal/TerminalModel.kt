@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fishfy.wtmonitorterminal.data.game.*
@@ -64,7 +65,14 @@ internal class ConnectionRequests(private var network: Network?) {
 class TerminalModel(app: Application) : AndroidViewModel(app) {
     val settings = LocalSettings(app)
     val library = MapLibrary(app, viewModelScope)
-    internal val mapRuntime = MapRuntime(viewModelScope)
+    internal val cameraSaveFailed = mutableStateOf(false)
+
+    internal fun changeCamera(edit: (Preferences) -> Preferences): Boolean =
+        settings.change(edit).also { cameraSaveFailed.value = !it }
+
+    internal val mapRuntime = MapRuntime(viewModelScope, saveZoom = { expected, zoom ->
+        settings.value.linkFollow == expected && changeCamera { it.copy(linkFollow = expected.copy(zoom = zoom)) }
+    })
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val requests = ConnectionRequests(connectivity.activeNetwork)
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {

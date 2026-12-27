@@ -25,6 +25,15 @@ internal class LinkTracks {
     private var effects = LinkEffects()
     private var options = InfoOptions()
     private var stale = false
+    private var self: Entity? = null
+
+    fun breakSelfPath() { self = null }
+
+    fun selfPath(frame: Snapshot, stream: Long, bounds: WorldBounds, me: Entity): MapMarker? {
+        if (!full || stale || this.frame !== frame || this.stream != stream || this.bounds != bounds ||
+            self !== me || me.id == 0L) return null
+        return paths[Key(MarkerKind.PLAYER, me.id)]?.takeIf { it.kind == MarkerKind.SELF }
+    }
 
     private var roster = emptyMap<Long, String>()
     private val left = mutableSetOf<String>()
@@ -42,6 +51,7 @@ internal class LinkTracks {
 
     /** 切图时由调用方挡住旧帧，等下一份有效数据；本局目录和标记不属于地图。 */
     fun clearView() {
+        self = null
         frame = null
         bounds = null
         stale = false
@@ -114,7 +124,12 @@ internal class LinkTracks {
         val output = ArrayList<MapMarker>(frame.players.size + frame.units.size + frame.rockets.size + frame.bombs.size)
 
         fun track(key: Key?, marker: MapMarker, visible: Boolean = true) {
-            val path = paths[key]
+            val path = paths[key]?.takeIf { previous ->
+                if (marker.kind != MarkerKind.SELF) previous.kind != MarkerKind.SELF
+                else previous.kind == MarkerKind.SELF && self != null && me != null &&
+                    self?.id == me.id && self?.name == me.name && !previousExpired &&
+                    (!fresh || previous.point.inside) && time - receivedAt in 0L until STALE_MS
+            }
             // 同帧改昵称、标记、设置时只换外观，不重启过渡。
             val start = if (fresh) path?.positionAt(time) else path?.from
             val dot = if (start == null || start == marker.point) marker else marker.copy(from = start, started = time)
@@ -194,6 +209,7 @@ internal class LinkTracks {
         last.keys.retainAll(nextRows.keys)
         if (events) ghosts.values.forEach { if (it.step < 20) it.step++ }
         this.frame = frame
+        self = me?.takeIf { full && !this.stale && it.hasLivePosition }
         this.stream = stream
         this.receivedAt = time
         this.epoch = directory.epoch

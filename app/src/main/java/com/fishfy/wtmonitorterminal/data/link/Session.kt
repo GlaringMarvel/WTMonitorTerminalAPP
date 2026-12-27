@@ -82,7 +82,7 @@ internal class Session(
                             else loseData(event.error)
                         }
                         is Welcome -> welcome(event)
-                        is Control -> control(event.packet)
+                        is Control -> control(event.packet, event.receivedAt)
                         is Starting -> starting = true
                         is Data -> {
                             previous = event.server
@@ -90,7 +90,7 @@ internal class Session(
                             starting = false
                             fallback = false
                             if (writer != null) issue = ""
-                            feed.accept(event.frame, monotonic())
+                            feed.accept(event.frame, event.receivedAt)
                             closeFallback()
                         }
                     }
@@ -153,14 +153,11 @@ internal class Session(
             peer.send(PING, "t0=${System.nanoTime()}")
             pingAt = now + interval
         }
-        // 昵称变化时用 Stats 上报；Hub 会切换玩家房间、重置 revCache 并下发关键帧。
-        val current = currentNick()
-        if (current.isNotEmpty()) {
-            val encoded = encodeNick(current)
-            if (encoded != announcedNick) {
-                peer.send(STATS, "nick=$encoded")
-                announcedNick = encoded
-            }
+        // 连接中清空昵称要显式发送 nick=，省略该字段会让 Hub 保留旧昵称。
+        val encoded = encodeNick(currentNick())
+        if (encoded != announcedNick) {
+            peer.send(STATS, "nick=$encoded")
+            announcedNick = encoded
         }
         if (server != null) return
         if (data == null && servers.isNotEmpty() && now >= probeAt) {
@@ -201,7 +198,8 @@ internal class Session(
         // 以 Welcome 回显为准：v3 可能不带 lz4=1（服务器未开启压缩）。
         version = accepted
         lz4 = nextLz4
-        announcedNick = if (offeredNick.isEmpty()) "" else encodeNick(offeredNick)
+        // 以 Hello 实际携带的昵称为准，握手期间的修改由下一次 tick 补发。
+        announcedNick = encodeNick(offeredNick)
         writer = event.peer
         interval = hb
         retries = 0
@@ -212,7 +210,7 @@ internal class Session(
         lastReport = 0
     }
 
-    private fun control(packet: Packet) {
+    private fun control(packet: Packet, receivedAt: Long) {
         when (packet.type) {
             PONG -> {
                 val delta = System.nanoTime() - packet.fields().getValue("t0").toLong()
@@ -236,7 +234,7 @@ internal class Session(
             }
             META, SNAP -> if (server == null && timers.closeEnd == null) {
                 val frame = fallbackDecoder?.feed(packet) ?: return
-                if (feed.accept(frame, monotonic())) fallback = true
+                if (feed.accept(frame, receivedAt)) fallback = true
             }
         }
     }
@@ -335,6 +333,6 @@ internal class Session(
         return LinkStatus(label, true, writer != null, ping, server, fallback, stale, feed.age(now),
             feed.count, rate, bps, feed.snapshot, issue, timers.closeEnd != null, feed.stream,
             if (writer != null || server != null) version else 0,
-            lz4 && (writer != null || server != null))
+            lz4 && (writer != null || server != null), receivedAt = feed.changedAt)
     }
 }

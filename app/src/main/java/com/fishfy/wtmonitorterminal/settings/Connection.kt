@@ -60,8 +60,19 @@ data class Preferences(
     val display: MapDisplay = MapDisplay(),
     val info: InfoOptions = InfoOptions(),
     val mapUpdateUrl: String = "",
-    val followSystemTheme: Boolean = false
+    val followSystemTheme: Boolean = false,
+    val linkFollow: LinkFollowOptions = LinkFollowOptions()
 )
+
+data class LinkFollowOptions(val enabled: Boolean = false, val pauseSeconds: Int = 3, val zoom: Double = 2.0) {
+    companion object {
+        val PAUSE = 1..30
+        val ZOOM = 0.25..50.0
+    }
+
+    fun normalized() = copy(pauseSeconds = pauseSeconds.takeIf { it in PAUSE } ?: 3,
+        zoom = zoom.takeIf { it in ZOOM } ?: 2.0)
+}
 
 internal val VEHICLE_SIZE_RANGE = 6..48
 
@@ -119,6 +130,7 @@ internal fun Preferences.normalized() = copy(
     squad = squad.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
     effects = effects.normalized(),
     display = display.normalized(),
+    linkFollow = linkFollow.normalized(),
     info = info.normalized()
 )
 
@@ -162,6 +174,11 @@ fun Preferences.toLocalJson(): String {
         put("map_source", p.mapSource.name)
         put("full_map", p.fullMap)
         put("fixed_crop", p.fixedCrop)
+        if (p.linkFollow != LinkFollowOptions()) put("link_follow", JSONObject().apply {
+            put("enabled", p.linkFollow.enabled)
+            put("pause_s", p.linkFollow.pauseSeconds)
+            put("zoom", p.linkFollow.zoom)
+        })
         put("squad", JSONArray(p.squad.toList()))
         put("effects", JSONObject().apply {
             put("edge_arrows", p.effects.edgeArrows)
@@ -220,6 +237,7 @@ fun readLocalJson(text: String): Preferences {
         mapSource = MapSource.entries.firstOrNull { it.name == json.optString("map_source") } ?: MapSource.AUTO,
         fullMap = json.optBoolean("full_map", true),
         fixedCrop = json.optBoolean("fixed_crop"),
+        linkFollow = readLinkFollow(root),
         squad = readSquad(json.optJSONArray("squad")),
         effects = LinkEffects(
             edgeArrows = effectsJson.booleanOr("edge_arrows", false),

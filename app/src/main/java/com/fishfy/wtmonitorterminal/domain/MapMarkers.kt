@@ -210,13 +210,15 @@ internal fun Entity.glyph(unit: Boolean): VehicleGlyph? = when (type) {
     else -> null
 }
 
+internal val Entity.hasLivePosition: Boolean get() = state == 0 && position.finite &&
+    (abs(position.x) >= .01f || abs(position.y) >= .01f || abs(position.z) >= .01f)
+
 /** 实时图标与最后有效位置共用这一处数据判定；图外坐标留给画布算箭头。 */
 internal fun Entity.linkMarker(
     point: Uv, kind: MarkerKind, info: PlayerRow? = null, own: Boolean = info?.mine == true,
     stale: Boolean = false, arrows: Boolean = false, raw: Entity = this
 ): MapMarker? {
-    if (state != 0 || !position.finite || !point.u.isFinite() || !point.v.isFinite()) return null
-    if (abs(position.x) < .01f && abs(position.y) < .01f && abs(position.z) < .01f) return null
+    if (!hasLivePosition || !point.u.isFinite() || !point.v.isFinite()) return null
     val glyph = if (own) null else (glyph(kind == MarkerKind.UNIT) ?: return null)
     val angle = if (own || glyph == VehicleGlyph.DRONE) {
         yaw?.let { ((450.0 - it * 360.0 / 65536.0) % 360.0).toFloat() }

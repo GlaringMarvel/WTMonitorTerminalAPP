@@ -91,12 +91,35 @@ class P6ConfigUiTest {
         assertEquals("", memory().config.text)
     }
 
+    @Test fun identityResetAndFullImportCanClearTheNicknameWithoutChangingTheLink() {
+        val terminal = model()
+        val before = Preferences(nickname = "Pilot", squad = setOf("Wing"),
+            link = LinkConfig("relay.example", 1000, fixtureKey, false, null))
+        ui.runOnIdle {
+            assertTrue(terminal.settings.change { before })
+            assertFalse(terminal.settings.change { it.copy(nickname = "", gameHost = "invalid host") })
+        }
+        assertEquals(before, saved())
+        openConfig()
+        click("重置本人身份与队友名单")
+        click("确认重置")
+        assertEquals(before.copy(nickname = "", squad = emptySet()), saved())
+        ui.runOnIdle { assertTrue(terminal.settings.change { before }) }
+        val cleared = before.copy(nickname = "")
+        chooseImport(exportConfig(cleared, ConfigKind.FULL))
+        assertEquals(before, saved())
+        click("应用配置")
+        assertEquals(cleared, saved())
+    }
+
     @Test fun versionTwoConnectionImportPreservesIdentityAndLetsUserKeepOrReplace8111() {
         val terminal = model()
         // Exercise the actual page without MainActivity's automatic connection effect.
         ui.runOnIdle { ui.activity.setContent { TerminalTheme(false) { ConfigPage(terminal) {} } } }
         ui.runOnIdle {
             terminal.allowed.value = false
+            terminal.settings.setMapFullscreen(true)
+            terminal.settings.setMapPanelsHidden(true)
             terminal.settings.change { it.copy(gameHost = "local.example", nickname = "Local name", squad = setOf("Local wing")) }
         }
         val before = saved()
@@ -114,6 +137,7 @@ class P6ConfigUiTest {
         assertEquals("game.example", saved().gameHost)
         assertEquals(before.nickname, saved().nickname)
         assertEquals(before.squad, saved().squad)
+        assertEquals(MapWindowOptions(true, true), LocalSettings(ui.activity).mapWindow)
     }
 
     @Test fun dataLinkEntryAcceptsNewlyExportedConnectionAndRejectsFullWithoutSaving() {
@@ -194,10 +218,32 @@ class P6ConfigUiTest {
         assertNull(memory().config.pendingExport)
     }
 
+    @Test fun mapResetRequiresConfirmationAndPreservesTheQuickFold() {
+        val settings = model().settings
+        ui.runOnIdle {
+            settings.setMapFullscreen(true)
+            settings.setMapPanelsHidden(true)
+            settings.change { it.copy(fullMap = false, info = it.info.copy(collapsed = true)) }
+        }
+        openConfig()
+        click("重置地图绘制与视角")
+        ui.onNodeWithText("退出全屏并展开功能栏", substring = true).assertExists()
+        click("取消")
+        assertEquals(MapWindowOptions(true, true), settings.mapWindow)
+        assertFalse(saved().fullMap)
+        click("重置地图绘制与视角")
+        click("确认重置")
+        assertEquals(MapWindowOptions(), settings.mapWindow)
+        assertEquals(MapWindowOptions(), LocalSettings(ui.activity).mapWindow)
+        assertTrue(saved().fullMap && saved().info.collapsed)
+    }
+
     @Test fun resetFieldsKeepsOtherSectionsAndAllResetRequiresConfirmationAtLargeFont() {
         val terminal = model()
         ui.runOnIdle {
             RuntimeEnvironment.setFontScale(1.6f)
+            terminal.settings.setMapFullscreen(true)
+            terminal.settings.setMapPanelsHidden(true)
             terminal.settings.change {
                 it.copy(nickname = "Keep name", squad = setOf("Keep wing"),
                     info = it.info.copy(players = it.info.players.copy(normal = emptySet()), hold = true,
@@ -212,10 +258,12 @@ class P6ConfigUiTest {
         val cid = terminal.settings.clientId
         click("重置全部配置")
         click("取消")
+        assertEquals(MapWindowOptions(true, true), terminal.settings.mapWindow)
         assertEquals(before.reset(SettingsSection.PLAYER_FIELDS), saved())
         click("重置全部配置")
         ui.onNodeWithText("确认重置").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(Preferences(), saved())
+        assertEquals(MapWindowOptions(), LocalSettings(ui.activity).mapWindow)
         assertEquals(cid, terminal.settings.clientId)
     }
 
