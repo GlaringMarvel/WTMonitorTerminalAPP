@@ -8,7 +8,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 internal val testWing = Entity(0, 7, 1, false, 0, 0, Vec3(0f, 0f, 0f),
-    null, null, null, null, null, "Wing Man", "F-16A", "fighter")
+    null, null, protect = null, superTime = null, name = "Wing Man", vehicle = "F-16A", type = "fighter")
 
 internal fun rosterFrame(seq: Long, vararg players: Entity) = Snapshot(seq, 0uL, 1, 1uL,
     false, false, true, players.toList(), listOf(testWing.copy(id = 90, name = "Pilot")),

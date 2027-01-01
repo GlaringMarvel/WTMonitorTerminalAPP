@@ -13,6 +13,8 @@ class P5OptionsTest {
         assertFalse(info.circleEnabled || info.hold || info.collapsed)
         assertEquals(15, info.radiusPercent)
         assertEquals(QuickPriority.BALANCED, info.priority)
+        assertEquals(9, PlayerField.entries.size)
+        assertFalse(PlayerField.entries.any { it.name == "RELOAD" })
         assertEquals(setOf(PlayerField.PLAYER, PlayerField.DISTANCE), info.players.normal)
         assertEquals(PlayerField.entries.toSet(), info.players.quick)
         assertEquals(PlayerField.entries.toSet(), info.players.circle)
@@ -32,7 +34,7 @@ class P5OptionsTest {
 
     @Test fun separateGroupsAndExplicitEmptySelectionsSurviveSaveAndConnectionImport() {
         val info = InfoOptions(
-            players = FieldGroups(emptySet(), setOf(PlayerField.RELOAD), setOf(PlayerField.HEADING)),
+            players = FieldGroups(emptySet(), setOf(PlayerField.PROTECTION), setOf(PlayerField.HEADING)),
             rockets = AmmoOptions(draw = false, speedOn = false, minSpeed = 0, minClosure = -5000,
                 maxDistanceKm = 0.1, fields = FieldGroups(setOf(AmmoField.ALTITUDE), emptySet(), setOf(AmmoField.MACH))),
             bombs = AmmoOptions(minSpeed = 5000, minClosure = 5000, maxDistanceKm = 500.0,
@@ -45,11 +47,31 @@ class P5OptionsTest {
         assertEquals(p.copy(link = profile.link), profile.merge(p, false))
         val keys = JSONObject(p.toLocalJson()).getJSONObject("info").keys().asSequence().toSet()
         assertEquals(setOf("players", "rockets", "bombs", "circle_enabled", "radius_percent", "hold",
-            "priority", "collapsed"), keys)
+            "priority", "collapsed", "aim_warning", "missile_warning"), keys)
+    }
+
+    @Test fun legacyLocalFieldsSkipOnlyRetiredPlayerNamesBeforeTestingForEmptyGroups() {
+        val root = JSONObject(Preferences(nickname = "Pilot").legacyJson())
+        val info = root.getJSONObject("info")
+        val players = info.getJSONObject("players")
+        players.put("normal", JSONArray(listOf("PLAYER", "RELOAD", "PROTECTION")))
+            .put("quick", JSONArray(listOf("RELOAD"))).put("circle", JSONArray())
+        info.getJSONObject("rockets").getJSONObject("fields").put("normal", JSONArray(listOf("RELOAD")))
+        val result = readLocalJson(root.toString())
+        assertEquals(FieldGroups(setOf(PlayerField.PLAYER, PlayerField.PROTECTION), emptySet(), emptySet()),
+            result.info.players)
+        assertEquals(InfoOptions().rockets, result.info.rockets)
+        assertEquals("Pilot", result.nickname)
+        assertFalse(result.toLocalJson().contains("RELOAD"))
+        players.put("quick", JSONArray(listOf("RELOAD", "UNKNOWN")))
+        players.remove("circle")
+        val defaults = readLocalJson(root.toString()).info.players
+        assertEquals(InfoOptions().players.quick, defaults.quick)
+        assertEquals(InfoOptions().players.circle, defaults.circle)
     }
 
     @Test fun malformedEntriesDoNotResetOtherGroupsOrImportStringBooleans() {
-        val root = JSONObject(Preferences(nickname = "Pilot").toLocalJson())
+        val root = JSONObject(Preferences(nickname = "Pilot").legacyJson())
         root.getJSONObject("info").apply {
             put("radius_percent", 4)
             put("priority", "future")
@@ -107,7 +129,7 @@ class P5OptionsTest {
             val effects = LinkEffects(airSize = size, groundSize = size)
             val expected = if (size in 6..48) effects else LinkEffects()
             assertEquals(expected, readLocalJson(Preferences(effects = effects).toLocalJson()).effects)
-            val json = JSONObject(Preferences().toLocalJson())
+            val json = JSONObject(Preferences().legacyJson())
             json.getJSONObject("effects").put("air_size", size).put("ground_size", size)
             assertEquals(expected, readLocalJson(json.toString()).effects)
         }

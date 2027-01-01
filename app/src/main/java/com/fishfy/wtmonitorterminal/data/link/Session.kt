@@ -8,6 +8,7 @@ import java.net.*
 import java.util.concurrent.atomic.AtomicLong
 
 private fun message(e: Exception): String = when (e) {
+    is HelloRejected, is InvalidNick -> e.message.orEmpty()
     is Refused -> e.message.orEmpty()
     is SecurityException -> "无网络访问权限"
     is SocketTimeoutException -> "连接或收帧超时"
@@ -16,6 +17,8 @@ private fun message(e: Exception): String = when (e) {
     is IOException -> "网络连接已断开"
     else -> "网络数据格式错误"
 }
+
+private class InvalidNick : IOException("本人昵称超过 64 个 UTF-8 字节，请修改")
 
 /** The single event loop owns all protocol state. Readers only enqueue fully decoded messages. */
 internal class Session(
@@ -45,6 +48,7 @@ internal class Session(
     private var starting = false
     private var fallbackDecoder: Decoder? = null
     private var fallback = false
+    private var fallbackStarted = 0L
     private var issue = ""
     private var lastStat = monotonic()
     private var lastCount = 0L
@@ -52,19 +56,27 @@ internal class Session(
     private var rate = 0
     private var bps = 0L
     private var lastReport = 0L
-    // 协议协商状态：优先 v3+LZ4；旧 Hub 回 BadVersion 时降级 v2 重连。
-    private var version = VERSION_V3
-    private var lz4Offer = true
     private var lz4 = false
+    private var dataLz4 = false
+    private var acceptAfter: Long? = null
+    private var needBaseline = false
     private var announcedNick = ""
     private var offeredNick = ""
+    @Volatile private var liveAt = 0L
     @Volatile var latest: Snapshot? = null
+        get() = field?.takeIf { monotonic() - liveAt in 0L until STALE_MS }
         private set
 
-    private fun currentNick() = nick().trim()
+    // The publisher checks again after suspension to the main thread.
+    fun matchesViewer(name: String) = announcedNick == name.trim()
+
+    private fun currentNick() = nick().trim().also {
+        if (it.toByteArray().size > 64) throw InvalidNick()
+    }
 
     suspend fun run(publish: suspend (LinkStatus) -> Unit) = withContext(Dispatchers.IO) {
         try {
+            require(cid.toByteArray().size in 1..64 && cid.none { it.isWhitespace() })
             while (isActive) {
                 try {
                     tick(this, monotonic())
@@ -85,12 +97,28 @@ internal class Session(
                         is Control -> control(event.packet, event.receivedAt)
                         is Starting -> starting = true
                         is Data -> {
+                            if (monotonic() - event.receivedAt !in 0L until STALE_MS) {
+                                if (event.frame.keyframe) {
+                                    // The missed reset must not let the next delta inherit an old room.
+                                    closeData()
+                                    probeAt = 0
+                                }
+                                continue
+                            }
+                            if (acceptAfter?.let { event.receivedAt <= it } == true) {
+                                if (event.frame.keyframe) needBaseline = true
+                                continue
+                            }
+                            if (needBaseline && !event.frame.keyframe) continue
+                            if (!feed.accept(event.frame, event.receivedAt, source)) continue
+                            acceptAfter = null
+                            needBaseline = false
+                            dataLz4 = event.compressed
                             previous = event.server
                             server = event.server
                             starting = false
                             fallback = false
                             if (writer != null) issue = ""
-                            feed.accept(event.frame, event.receivedAt)
                             closeFallback()
                         }
                     }
@@ -103,7 +131,14 @@ internal class Session(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (e is Refused && e.permanent) {
+                    if (e is InvalidNick) {
+                        closeData()
+                        loseHeartbeat(e)
+                        publish(LinkStatus(label = message(e), active = true, problem = message(e)))
+                        while (isActive && nick().trim().toByteArray().size > 64) delay(200)
+                        continue
+                    }
+                    if (e is HelloRejected || e is Refused && e.permanent) {
                         publish(LinkStatus(label = message(e), problem = message(e)))
                         break
                     }
@@ -135,17 +170,23 @@ internal class Session(
     }
 
     private fun tick(scope: CoroutineScope, now: Long) {
-        latest = feed.snapshot?.takeUnless { feed.stale(now) || (server == null && !fallback) }
+        if (needBaseline && acceptAfter?.let { now - it >= STALE_MS } == true) {
+            closeData()
+            probeAt = 0
+        }
+        if (writer == null && server != null && !matchesViewer(nick())) {
+            // A viewer change during heartbeat grace cannot be applied to the old data connection.
+            closeData()
+        }
+        latest = visibleFrame()?.takeUnless { feed.stale(now) }
         if (timers.graceExpired(now)) {
             closeData()
             timers.graceEnd = null
         }
         if (heartbeat == null && now >= retryAt) {
-            val offered = version
-            val offeredLz4 = offered == VERSION_V3 && lz4Offer
             offeredNick = currentNick()
             val helloNick = offeredNick
-            heartbeat = start(scope) { emit -> heartbeat(config, cid, offered, offeredLz4, helloNick, emit) }
+            heartbeat = start(scope) { emit -> heartbeat(config, cid, true, helloNick, emit) }
         }
         val peer = writer ?: return
         if (timers.heartbeatExpired(now)) throw SocketTimeoutException()
@@ -154,10 +195,11 @@ internal class Session(
             pingAt = now + interval
         }
         // 连接中清空昵称要显式发送 nick=，省略该字段会让 Hub 保留旧昵称。
-        val encoded = encodeNick(currentNick())
-        if (encoded != announcedNick) {
-            peer.send(STATS, "nick=$encoded")
-            announcedNick = encoded
+        val current = currentNick()
+        if (current != announcedNick) {
+            peer.send(STATS, "nick=" + encodeNick(current))
+            announcedNick = current
+            resetNickname()
         }
         if (server != null) return
         if (data == null && servers.isNotEmpty() && now >= probeAt) {
@@ -165,41 +207,56 @@ internal class Session(
             val session = sid
             val currentToken = token
             val preferred = previous ?: config.preferredServer
-            val protocolVersion = version
-            val dataLz4 = version == VERSION_V3 && lz4
+            val requestLz4 = lz4
             data = start(scope) { emit ->
-                stream(list, preferred, session, currentToken, protocolVersion, dataLz4, emit)
+                stream(list, preferred, session, currentToken, requestLz4, emit)
             }
         }
         if (data == null && fallbackDecoder == null && timers.closeEnd == null) {
-            fallbackDecoder = Decoder(true, version)
+            fallbackDecoder = Decoder(fallback = true, lz4 = lz4)
+            fallbackStarted = monotonic()
             peer.send(FB_ON)
+        }
+    }
+
+    private fun resetNickname() {
+        latest = null
+        lastReport = 0
+        if (server != null) {
+            acceptAfter = monotonic()
+            needBaseline = true
+        } else {
+            closeData()
+            probeAt = 0
+        }
+        if (fallbackDecoder != null) {
+            fallback = false
+            closeFallback()
         }
     }
 
     private fun welcome(event: Welcome) {
         val f = event.fields
-        val accepted = f.getValue("v").toInt()
-        if (accepted != VERSION_V2 && accepted != VERSION_V3 || accepted > version) throw Refused(1)
         val newSid = f.getValue("sid")
         val newToken = f.getValue("tok")
         val hb = f.getValue("hb").toInt()
-        f.getValue("ttl").toLong()
+        require(f.getValue("ttl").toLong() >= 0)
         require(newSid.isNotBlank() && newToken.isNotBlank() && hb in 200..2000)
         servers = parseServers(f["srv"].orEmpty())
-        val nextLz4 = accepted == VERSION_V3 && lz4Offer && f["lz4"] == "1"
-        val negotiatedChanged = accepted != version || nextLz4 != lz4
-        if (sid != newSid || negotiatedChanged || timers.graceExpired(monotonic())) {
+        val nextLz4 = f["lz4"] == "1"
+        if (sid != newSid || announcedNick != offeredNick || nextLz4 != lz4 || timers.graceExpired(monotonic())) {
             closeData()
             previous = null
+        } else if (server != null) {
+            // Retain the live decoder, but never republish a pre-recovery event.
+            acceptAfter = monotonic()
+            latest = null
         }
         sid = newSid
         token = newToken
-        // 以 Welcome 回显为准：v3 可能不带 lz4=1（服务器未开启压缩）。
-        version = accepted
         lz4 = nextLz4
         // 以 Hello 实际携带的昵称为准，握手期间的修改由下一次 tick 补发。
-        announcedNick = encodeNick(offeredNick)
+        announcedNick = offeredNick
         writer = event.peer
         interval = hb
         retries = 0
@@ -223,8 +280,10 @@ internal class Session(
                 val f = packet.fields()
                 when (f["cmd"]) {
                     "token" -> {
-                        f.getValue("ttl").toLong()
-                        token = f.getValue("tok").also { require(it.isNotBlank()) }
+                        require(f.getValue("ttl").toLong() >= 0)
+                        val next = f.getValue("tok").also { require(it.isNotBlank()) }
+                        if (token != next && server == null && data != null) closeData()
+                        token = next
                     }
                     "fb_off_ack" -> if (timers.closeEnd != null) {
                         timers.closeEnd = null
@@ -232,9 +291,11 @@ internal class Session(
                     }
                 }
             }
-            META, SNAP -> if (server == null && timers.closeEnd == null) {
-                val frame = fallbackDecoder?.feed(packet) ?: return
-                if (feed.accept(frame, receivedAt)) fallback = true
+            META, SNAP -> if (server == null && timers.closeEnd == null && receivedAt >= fallbackStarted) {
+                val decoder = fallbackDecoder ?: return
+                val frame = decoder.feed(packet) ?: return
+                if (monotonic() - receivedAt in 0L until STALE_MS &&
+                    feed.accept(frame, receivedAt, decoder)) fallback = true
             }
         }
     }
@@ -250,46 +311,25 @@ internal class Session(
         data?.close()
         data = null
         server = null
+        dataLz4 = false
+        acceptAfter = null
+        needBaseline = false
+        if (!fallback) latest = null
+        lastReport = 0
         starting = false
     }
 
     private fun loseData(error: Exception) {
         val wasStreaming = server != null
         closeData()
-        if (error is Refused && error.code in 1..3) throw error
+        if (error is Refused && error.code in 2..3) throw error
         issue = "数据口 · " + message(error)
         probeAt = monotonic() + if (wasStreaming) 0 else 5000
         lastReport = 0
     }
 
     private fun loseHeartbeat(error: Exception) {
-        // 旧 Hub 不认识 v=3：Bye code=1 只表示版本不支持，降级 v2 后立即重试。
-        if (error is Refused && error.code == 1 && version == VERSION_V3) {
-            version = VERSION_V2
-            lz4Offer = false
-            lz4 = false
-            heartbeat?.close()
-            heartbeat = null
-            writer = null
-            ping = null
-            fallback = false
-            fallbackDecoder = null
-            announcedNick = ""
-            offeredNick = ""
-            closeData()
-            sid = ""
-            token = ""
-            servers = emptyList()
-            previous = null
-            retries = 0
-            val now = monotonic()
-            timers.lost(now, false)
-            timers.graceEnd = null
-            retryAt = now
-            lastReport = 0
-            return
-        }
-        if (error is Refused && error.permanent) throw error
+        if (error is HelloRejected || error is Refused && error.permanent) throw error
         issue = "心跳 · " + message(error)
         heartbeat?.close()
         heartbeat = null
@@ -306,6 +346,10 @@ internal class Session(
         lastReport = 0
     }
 
+    private fun visibleFrame() = feed.snapshot?.takeIf {
+        if (it.fallback) fallback else server != null && acceptAfter == null
+    }
+
     private fun report(now: Long): LinkStatus {
         val span = now - lastStat
         if (span >= 1000) {
@@ -316,9 +360,13 @@ internal class Session(
             lastCount = feed.count
             lastBytes = received
         }
-        val stale = feed.stale(now)
+        val frame = visibleFrame()
+        val stale = frame != null && feed.stale(now)
+        latest = frame?.takeUnless { stale }
+        liveAt = feed.changedAt ?: 0L
         val label = when {
             stale -> "数据已过期"
+            acceptAfter != null -> "等待新数据"
             server != null && writer == null -> "心跳恢复中 · 正式流继续接收"
             server != null && (feed.age(now) ?: 0) >= 1000 -> "正式数据延迟"
             server != null -> "正式数据接收中"
@@ -329,10 +377,11 @@ internal class Session(
             fallbackDecoder != null -> "等待降级数据"
             else -> "正在选择数据服务器"
         }
-        // The UI retains a frozen last frame. Only 'latest' is eligible for live consumers.
         return LinkStatus(label, true, writer != null, ping, server, fallback, stale, feed.age(now),
-            feed.count, rate, bps, feed.snapshot, issue, timers.closeEnd != null, feed.stream,
-            if (writer != null || server != null) version else 0,
-            lz4 && (writer != null || server != null), receivedAt = feed.changedAt)
+            feed.count, rate, bps, frame, issue, timers.closeEnd != null, feed.stream,
+            if (writer != null || server != null) VERSION_V4 else 0,
+            if (server != null) dataLz4 else lz4 && writer != null,
+            receivedAt = feed.changedAt.takeIf { frame != null },
+            heartbeatLz4 = lz4 && writer != null, dataLz4 = dataLz4)
     }
 }

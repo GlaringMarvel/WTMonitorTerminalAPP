@@ -7,7 +7,7 @@ import org.junit.Test
 
 class MapOptionsTest {
     @Test fun oldFullJsonUsesMapDefaults() {
-        val old = JSONObject(Preferences().toLocalJson()).apply {
+        val old = JSONObject(Preferences().legacyJson()).apply {
             remove("squad"); remove("effects"); remove("display")
         }
         val p = readLocalJson(old.toString())
@@ -34,20 +34,20 @@ class MapOptionsTest {
     }
 
     @Test fun outOfRangeAndWrongTypesFallBackToDefaults() {
-        val json = JSONObject(Preferences().toLocalJson())
+        val json = JSONObject(Preferences().legacyJson())
             .getJSONObject("display").apply {
                 put("fill", 101)
                 put("follow_zoom", "9")
                 put("warning_percent", -1)
                 put("warning", "false")
             }
-        val effects = JSONObject(Preferences().toLocalJson()).getJSONObject("effects").apply {
+        val effects = JSONObject(Preferences().legacyJson()).getJSONObject("effects").apply {
             put("enemy_seconds", 1)
             put("air_size", 32.5)
             put("ground_opacity", 250)
             put("ally_seconds", 4294967296L + 300L)
         }
-        val root = JSONObject(Preferences().toLocalJson()).apply {
+        val root = JSONObject(Preferences().legacyJson()).apply {
             put("display", json)
             put("effects", effects)
         }
@@ -63,7 +63,7 @@ class MapOptionsTest {
     }
 
     @Test fun squadTrimsStringsAndDropsInvalidEntries() {
-        val root = JSONObject(Preferences().toLocalJson()).apply {
+        val root = JSONObject(Preferences().legacyJson()).apply {
             put("squad", org.json.JSONArray(listOf(" Alpha ", "", 7, "Bravo", "Alpha")))
         }
         assertEquals(setOf("Alpha", "Bravo"), readLocalJson(root.toString()).squad)
@@ -93,6 +93,6 @@ class MapOptionsTest {
 
     @Test fun serializingExistingCameraPreferencesKeepsChoices() {
         val value = Preferences(fixedCrop = true, display = MapDisplay(follow = true, autoZoom = true))
-        assertEquals(value, readLocalJson(value.toLocalJson()))
+        assertEquals(value, readLocalJson(value.legacyJson()))
     }
 }

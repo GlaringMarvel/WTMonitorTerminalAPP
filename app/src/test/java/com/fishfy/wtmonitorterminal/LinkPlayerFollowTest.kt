@@ -8,8 +8,8 @@ import org.junit.Test
 
 class LinkPlayerFollowTest {
     private val opts = LinkFollowOptions(true, 3, 4.5)
-    private val me = Entity(7, 11, 1, false, 0, 0, Vec3(60f, 11f, 25f), null, null, null, null, null,
-        "Pilot", null, null)
+    private val me = Entity(7, 11, 1, false, 0, 0, Vec3(60f, 11f, 25f), null, null, protect = null, superTime = null,
+        name = "Pilot", vehicle = null, type = null)
     private val bounds = WorldBounds(0.0, 0.0, 100.0, 100.0)
     private val snap = Snapshot(1, 1uL, 0, 1uL, false, false, true, listOf(me), listOf(me), emptyList(), emptyList())
     private val link = LinkStatus(active = true, server = 2, stream = 7L, snapshot = snap, receivedAt = 1000L)

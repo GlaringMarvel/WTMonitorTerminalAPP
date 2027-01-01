@@ -20,11 +20,13 @@ import com.fishfy.wtmonitorterminal.domain.identify
 import com.fishfy.wtmonitorterminal.settings.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.net.InetSocketAddress
 
 internal const val LAN_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
 internal data class GameRequest(val host: String, val allowed: Boolean, val revision: Long = 0)
-internal data class LinkRequest(val config: LinkConfig?, val enabled: Boolean, val revision: Long = 0)
+internal data class LinkRequest(val config: LinkConfig?, val enabled: Boolean, val revision: Long = 0,
+                                val source: LinkSource = LinkSource.HUB)
 
 /** Main-thread connection intent survives Activity recreation, but never enters portable settings. */
 internal class ConnectionRequests(private var network: Network?) {
@@ -37,10 +39,22 @@ internal class ConnectionRequests(private var network: Network?) {
         if (current.host != prefs.gameHost || current.allowed != allowed) {
             game.value = GameRequest(prefs.gameHost, allowed, current.revision + 1)
         }
-        if (link.value.config != prefs.link) {
+        val request = link.value
+        val next = prefs.connection(request.source)
+        if (request.config != next) {
             refused = null
-            link.value = LinkRequest(prefs.link, prefs.link?.autoConnect == true, link.value.revision + 1)
+            val enabled = next != null && (request.enabled || request.source == LinkSource.HUB && next.autoConnect)
+            link.value = request.copy(config = next, enabled = enabled, revision = request.revision + 1)
         }
+    }
+
+    fun switchLink(source: LinkSource, prefs: Preferences, beforePublish: (LinkRequest) -> Unit = {}): Boolean {
+        val config = prefs.connection(source) ?: return false
+        refused = null
+        val next = LinkRequest(config, true, link.value.revision + 1, source)
+        beforePublish(next)
+        link.value = next
+        return true
     }
 
     fun retryGame() { game.update { it.copy(revision = it.revision + 1) } }
@@ -48,7 +62,7 @@ internal class ConnectionRequests(private var network: Network?) {
         refused = null
         link.update { it.copy(enabled = it.config != null, revision = it.revision + 1) }
     }
-    fun disconnectLink() { link.update { it.copy(enabled = false) } }
+    fun disconnectLink() { link.update { it.copy(enabled = false, revision = it.revision + 1) } }
     fun permanentRefusal(request: LinkRequest) { if (link.value == request) refused = request }
 
     // No default network does not necessarily mean no route to a LAN PC.
@@ -62,7 +76,11 @@ internal class ConnectionRequests(private var network: Network?) {
     fun lost(previous: Network) { if (previous == network) networkChanged(null) }
 }
 
-class TerminalModel(app: Application) : AndroidViewModel(app) {
+class TerminalModel internal constructor(
+    app: Application, private val linkEndpoint: (String, Int) -> InetSocketAddress
+) : AndroidViewModel(app) {
+    constructor(app: Application) : this(app, ::InetSocketAddress)
+
     val settings = LocalSettings(app)
     val library = MapLibrary(app, viewModelScope)
     internal val cameraSaveFailed = mutableStateOf(false)
@@ -84,6 +102,7 @@ class TerminalModel(app: Application) : AndroidViewModel(app) {
     val game = currentGame.asStateFlow()
     val link = currentLink.asStateFlow()
     val allowed = MutableStateFlow(hasPermission())
+    private var synchronouslyReset: LinkRequest? = null
     private var lastSettings: Preferences? = null
     @Volatile private var nickname = settings.value.nickname
     private var lastGameLog = 0L
@@ -141,28 +160,34 @@ class TerminalModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch { while (isActive) { delay(200); mapRuntime.tick() } }
         viewModelScope.launch {
-            var previous: LinkConfig? = null
+            var previous: LinkRequest? = null
+            var lastStream = 0L
             requests.link.collectLatest { r ->
                 if (r != requests.link.value) return@collectLatest
                 val cfg = r.config
-                val sameSource = cfg != null && previous?.let {
+                val sameSource = cfg != null && previous?.source == r.source && previous?.config?.let {
                     it.host == cfg.host && it.port == cfg.port && it.key == cfg.key
                 } == true
-                previous = cfg
-                mapRuntime.resetLinkSource(sameSource)
+                previous = r
+                if (r !== synchronouslyReset)
+                    mapRuntime.resetLinkSource(sameSource)
+                synchronouslyReset = null
                 if (cfg == null || !r.enabled) {
-                    currentLink.value = mapRuntime.updateLink(LinkStatus())
+                    currentLink.value = mapRuntime.updateLink(LinkStatus(source = r.source))
                     return@collectLatest
                 }
                 // Each new Session starts at zero; its first sequence may match the previous one.
-                val streamBase = mapRuntime.directory.stream + 1L
-                currentLink.value = mapRuntime.updateLink(LinkStatus(label = "正在连接", active = true))
-                Session(cfg, settings.clientId, nick = { nickname }).run { report ->
+                val streamBase = ++lastStream
+                currentLink.value = mapRuntime.updateLink(LinkStatus(label = "正在连接", active = true, source = r.source))
+                val session = Session(cfg, settings.clientId, nick = { nickname }, endpoint = linkEndpoint)
+                session.run { report ->
                     withContext(Dispatchers.Main.immediate) {
                         if (r != requests.link.value) return@withContext
+                        if (report.snapshot != null && !session.matchesViewer(nickname)) return@withContext
                         if (!report.active) requests.permanentRefusal(r)
                         // The directory and map consume this exact accepted frame before UI publication.
-                        currentLink.value = mapRuntime.updateLink(report.copy(stream = streamBase + report.stream))
+                        lastStream = maxOf(lastStream, streamBase + report.stream)
+                        currentLink.value = mapRuntime.updateLink(report.copy(stream = lastStream, source = r.source))
                         val frame = currentLink.value.snapshot
                         val now = SystemClock.elapsedRealtime()
                         if (BuildConfig.DEBUG && (now - lastLinkLog >= 5000 || !report.active)) {
@@ -192,6 +217,14 @@ class TerminalModel(app: Application) : AndroidViewModel(app) {
     fun reconnectLink() {
         configure(settings.value)
         requests.retryLink()
+    }
+    fun switchLink(source: LinkSource) {
+        requests.switchLink(source, settings.value) { next ->
+            // Invalidate the old display even if cancellation of a socket takes time.
+            synchronouslyReset = next
+            mapRuntime.resetLinkSource()
+            currentLink.value = mapRuntime.updateLink(LinkStatus(label = "正在连接", active = true, source = source))
+        }
     }
     fun disconnectLink() = requests.disconnectLink()
 

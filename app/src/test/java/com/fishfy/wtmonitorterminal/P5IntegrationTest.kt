@@ -14,11 +14,11 @@ class P5IntegrationTest {
     private val still = Vec3(0f, 0f, 0f)
     private val west = Vec3(-500f, 0f, 0f)
     private fun at(x: Int) = Vec3(x.toFloat(), 100f, 500f)
-    private val me = Entity(0, 1, 1, false, 0, 0, at(100), 0, still, null, null, null,
-        "SELF", "model-1", "exp_fighter")
+    private val me = Entity(0, 1, 1, false, 0, 0, at(100), 0, still, protect = null, superTime = null,
+        name = "SELF", vehicle = "model-1", type = "exp_fighter")
     private val wing = me.copy(id = 2, slot = 1, name = "Wing", position = at(200))
     private val enemy = me.copy(id = 3, slot = 2, enemy = true, name = "enemy", position = at(600),
-        velocity = west, reload = 8, protect = 1, superTime = 2f)
+        velocity = west, protect = 1, superTime = 2f)
     private val ammo = Munition(0, 3, 1, at(500), west, "X")
     private val frame = Snapshot(1, 1u, 1, 1u, true, false, true, listOf(me, wing, enemy),
         listOf(wing), listOf(ammo), listOf(ammo))
@@ -116,9 +116,8 @@ class P5IntegrationTest {
         assertEquals(90f, p.select(true, true).heading!!, 0f)
         assertEquals(3, first.count { it.info != null })
         val stale = tracks.tick(3100)
-        assertEquals(edited.map { it.point }, stale.map { it.point })
-        assertTrue(stale.all { !it.edge && it.info == null && it.label.isEmpty() })
-        assertTrue(observe(f, 3200).all { !it.edge && it.info == null })
+        assertTrue(stale.isEmpty())
+        assertTrue(observe(f, 3200).isEmpty())
         val recovered = observe(f.copy(seq = 2), 3300)
         assertEquals(3, recovered.count { it.info != null })
         assertTrue(recovered.single { it.side == MarkerSide.ENEMY }.edge)

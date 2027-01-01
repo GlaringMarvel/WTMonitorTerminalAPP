@@ -82,7 +82,7 @@ internal fun WaitingMapLayout(prefs: Preferences, game: GameStatus, link: LinkSt
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MapConnections(prefs, game, link, open)
                 if (link.stale || link.fallback || link.problem.isNotBlank() || (link.active && !link.full)) {
-                    Text(if (link.stale) "数据已过期 · 保留末帧，等待恢复" else link.label,
+                    Text(if (link.stale) "数据已过期，等待新帧" else link.label,
                         Modifier.fillMaxWidth().clickable { open(Detail.Link) }.padding(horizontal = 6.dp),
                         color = if (link.stale) colors.error else colors.onSurfaceVariant, fontSize = 14.sp)
                 }
@@ -158,6 +158,7 @@ internal fun BattleMapLayout(
                 circleCenter = runtime.circleCenter, onCircle = circle, overlay = overlay,
                 scene = runtime.sceneGeneration, inputSession = inputSession,
                 follow = follow, followUntil = runtime.followUntil, sample = runtime.followSample,
+                threats = runtime.threats, world = runtime.targetBounds, linkUntil = runtime.linkUntil,
                 rocketSize = prefs.info.rockets.iconSize, bombSize = prefs.info.bombs.iconSize)
         }
         if (panelsHidden) {
@@ -177,9 +178,9 @@ internal fun BattleMapLayout(
                 }
             } else MapConnections(prefs, game, link, open)
             // The configured link always gets one line, including while the heartbeat recovers.
-            if (prefs.link != null) {
+            if (prefs.hasLink) {
                 val text = when {
-                    link.stale -> "数据已过期 · 保留末帧"
+                    link.stale -> "数据已过期，等待新帧"
                     link.problem.isNotBlank() && !link.active -> link.problem
                     else -> link.label
                 }
@@ -270,7 +271,7 @@ private fun MapConnections(prefs: Preferences, game: GameStatus, link: LinkStatu
         Status(Glyph.Desktop, "8111", if (prefs.gameHost.isBlank()) "未配置" else game.short,
             game.online, game.problem.isNotBlank()) { open(Detail.Game) }
         VerticalDivider(Modifier.height(24.dp), color = colors.outlineVariant)
-        Status(Glyph.Radio, "数据链", if (prefs.link == null) "未配置" else link.short,
+        Status(Glyph.Radio, "数据链", if (!prefs.hasLink) "未配置" else link.short,
             link.full, link.stale || link.problem.isNotBlank()) { open(Detail.Link) }
     }
 }

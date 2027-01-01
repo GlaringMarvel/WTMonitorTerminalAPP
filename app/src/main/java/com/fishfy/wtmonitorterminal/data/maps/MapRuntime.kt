@@ -3,8 +3,11 @@ package com.fishfy.wtmonitorterminal.data.maps
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import com.fishfy.wtmonitorterminal.data.game.*
+import com.fishfy.wtmonitorterminal.data.link.Entity
+import com.fishfy.wtmonitorterminal.data.link.Snapshot
 import com.fishfy.wtmonitorterminal.data.link.LinkStatus
 import com.fishfy.wtmonitorterminal.data.link.STALE_MS
+import com.fishfy.wtmonitorterminal.data.link.VERSION_V4
 import com.fishfy.wtmonitorterminal.data.link.monotonic
 import com.fishfy.wtmonitorterminal.domain.*
 import com.fishfy.wtmonitorterminal.settings.MapSource
@@ -31,6 +34,8 @@ internal data class MapRuntimeState(
     val targetBounds: WorldBounds? = null,
     val grid: MapGrid? = null,
     val markers: List<MapMarker> = emptyList(),
+    val threats: ThreatScene? = null,
+    val linkUntil: Long = Long.MAX_VALUE,
     val projectionAllowed: Boolean = false,
     val message: String = "等待 8111 原图",
     val sourceLabel: String = "自动跟随",
@@ -53,8 +58,9 @@ internal data class MapRuntimeState(
     } ?: "8111 游戏原图"
 }
 
-private data class FrameStamp(val stream: Long, val seq: Long, val mode: Int, val version: ULong, val fallback: Boolean)
-private fun LinkStatus.stamp() = snapshot?.let { FrameStamp(stream, it.seq, it.mode, it.modeVersion, it.fallback) }
+private data class FrameStamp(val stream: Long, val seq: Long, val mode: Int, val version: ULong,
+                              val fallback: Boolean, val protocol: Int, val air: Boolean)
+private fun LinkStatus.stamp() = snapshot?.let { FrameStamp(stream, it.seq, it.mode, it.modeVersion, it.fallback, it.version, it.air) }
 private data class KnownMap(val geometry: Geometry, val segments: JSONArray? = null)
 private data class Scene(val epoch: Long, val name: String?, val bounds: WorldBounds?, val raw: Geometry?)
 private fun List<MapMarker>.withoutZoneSweeps() = if (none { it.zoneSweep != null }) this else
@@ -86,6 +92,23 @@ internal class MapRuntime(
     val linkStatus: LinkStatus get() = link
     val directory = PlayerDirectory()
     private val linkTracks = LinkTracks()
+    private var assessedFrame: Snapshot? = null
+    private var assessedInfo = preferences.info
+    private var assessedSelf: Entity? = null
+    private var assessment = ThreatAssessment.UNAVAILABLE
+    val lockCount: Int? get() = assessment.lockCount.takeIf { liveStream(now()) && !targetBlocked() }
+
+    private fun assess(time: Long) {
+        val frame = link.snapshot?.takeIf { liveStream(time) && !targetBlocked() && !game.battleClosed }
+        val me = if (frame == null) null else directory.identity.me
+        val info = preferences.info
+        if (frame === assessedFrame && me === assessedSelf &&
+            info.aimWarning == assessedInfo.aimWarning && info.missileWarning == assessedInfo.missileWarning) return
+        assessedFrame = frame
+        assessedSelf = me
+        assessedInfo = info
+        assessment = if (frame == null) ThreatAssessment.UNAVAILABLE else assessThreats(frame, me, info)
+    }
     private val gameTracks = GameTracks()
     private val autoView = AutoView()
     private var source: LiveMap? = null
@@ -113,6 +136,8 @@ internal class MapRuntime(
     private var scene: Scene? = null
     private val follow = LinkPlayerFollow()
     private var cameraGeneration = 0L
+    private var expiryWake: Job? = null
+    private var expiryStamp: FrameStamp? = null
     private var followWake: Job? = null
     private var wakeAt: Long? = null
     private var nickChanged: Long? = null
@@ -151,6 +176,7 @@ internal class MapRuntime(
         val next = value.linkFollow
         if (preferences.nickname != value.nickname) {
             if (rawLink.active || directory.frame != null) nickChanged = now()
+            if (link.snapshot?.version == VERSION_V4) directory.expire()
             invalidateTarget()
         }
         if (before.enabled != next.enabled) {
@@ -264,9 +290,40 @@ internal class MapRuntime(
             if (old != null && (previous.stream != value.stream || !value.snapshot.sameFeed(old) ||
                     value.snapshot.seq < old.seq)) follow.lost()
         }
-        if (!liveStream(now())) invalidateTarget()
+        if (!liveStream(now())) {
+            directory.expire()
+            if (link.snapshot != null && directory.stale && !link.stale) {
+                link = link.copy(stale = true, label = "数据已过期")
+            }
+            invalidateTarget()
+        }
+        scheduleExpiry()
         refresh()
         return link
+    }
+
+    private fun cancelExpiry() {
+        expiryWake?.cancel()
+        expiryWake = null
+        expiryStamp = null
+    }
+
+    private fun scheduleExpiry() {
+        val stamp = if (closed || paused || directory.stale) null else link.stamp()
+        if (expiryStamp == stamp) return
+        cancelExpiry()
+        if (stamp == null) return
+        expiryStamp = stamp
+        val deadline = directory.receivedAt + STALE_MS
+        expiryWake = scope.launch {
+            delay((deadline - now()).coerceAtLeast(1L))
+            if (!closed && !paused && expiryStamp == stamp && link.stamp() == stamp && now() >= deadline) {
+                directory.expire()
+                link = link.copy(stale = true, label = "数据已过期")
+                invalidateTarget()
+                refresh()
+            }
+        }
     }
 
     private fun receivedAt(value: LinkStatus) = value.receivedAt ?: (now() - (value.age ?: 0L).coerceAtLeast(0))
@@ -296,6 +353,7 @@ internal class MapRuntime(
     }
 
     private fun clearBattle() {
+        cancelExpiry()
         resetFollow()
         scene = null
         directory.boundary()
@@ -314,12 +372,15 @@ internal class MapRuntime(
     }
 
     fun resetLinkSource(sameSource: Boolean = false) {
+        cancelExpiry()
+        directory.expire()
         rawLink = LinkStatus()
         link = rawLink
         blockedFrame = null
         battleBlockedFrame = null
         if (!sameSource) {
             directory.boundary()
+            current.value = current.value.copy(quickActive = false, circleCenter = null)
             resetFollow()
             if (preferences.linkFollow.enabled) current.value = current.value.copy(camera = Camera(), manualCamera = false)
         } else follow.lost()
@@ -346,9 +407,10 @@ internal class MapRuntime(
         scheduleFollow(null)
         setQuick(false)
         if (layout != null) selectLayout(null)
+        cancelExpiry()
         paused = true
         cancelProjection()
-        current.value = current.value.run { copy(markers = markers.withoutZoneSweeps()) }
+        current.value = current.value.run { copy(markers = markers.withoutZoneSweeps(), threats = null, linkUntil = 0) }
         gameTracks.update(emptyList(), null, game.deaths, preferences.display, false, false, now())
     }
 
@@ -357,6 +419,7 @@ internal class MapRuntime(
         paused = false
         layersDirty = true
         tick()
+        scheduleExpiry()
     }
 
     fun viewport(width: Int, height: Int) {
@@ -449,7 +512,8 @@ internal class MapRuntime(
 
     private fun liveStream(time: Long): Boolean {
         val frame = link.snapshot ?: return false
-        val received = link.receivedAt ?: return false
+        if (directory.stale || directory.frame !== frame || directory.stream != link.stream) return false
+        val received = directory.receivedAt
         return link.active && !link.stale && time - received in 0L until STALE_MS &&
             (if (frame.fallback) link.fallback else link.server != null)
     }
@@ -548,6 +612,7 @@ internal class MapRuntime(
 
     fun close() {
         closed = true
+        cancelExpiry()
         resetFollow()
         cancelRecognition()
         cancelImage()
@@ -750,14 +815,16 @@ internal class MapRuntime(
             layouts = layouts, layout = layout, manualCamera = manualCamera, cropActive = crop, airMap = airMap,
             eta = if (preferences.display.showEta && frame != null && game.online) game.eta else "",
             markers = if (reproject) emptyList() else current.value.markers)
+        assess(time)
         // A map change blocks only projection of the old snapshot, never its player directory.
         val snapshot = link.snapshot
-        if (!pendingScene && snapshot != null && bounds != null && (blockedFrame == null || link.stamp() != blockedFrame)) {
+        if (!pendingScene && snapshot != null && liveStream(time) && bounds != null && (blockedFrame == null || link.stamp() != blockedFrame)) {
             blockedFrame = null
             linkTracks.observe(snapshot, link.stream, time, bounds, preferences.fullMap, preferences.effects,
-                directory, link.stale, preferences.info)
+                directory, link.stale, preferences.info, assessment)
             if (targetBlocked()) linkTracks.breakSelfPath()
-        } else linkTracks.tick(time, link.stale || snapshot == null)
+        } else if (!liveStream(time)) linkTracks.tick(time, true)
+        else if (linkTracks.markers.isNotEmpty()) linkTracks.clearView()
         val input = RenderInput(key, sourceEntry?.scene, frame, sourceBounds, bounds ?: sourceBounds,
             readyTarget != null && readyTarget.scene != sourceEntry?.scene, gameRelated,
             if (!game.battleClosed && gameRelated && readyTarget != null && readyTarget.scene != sourceEntry?.scene)
@@ -848,6 +915,7 @@ internal class MapRuntime(
             // 公开布局可能只替换出生点。保留其余点位，但不把静态预览或离线末帧画成实时争夺。
             if (!game.online || layout != null) gameLayer = gameLayer.withoutZoneSweeps()
         }
+        if (!liveStream(time)) linkTracks.tick(time, true)
         val links = linkTracks.markers
         val markers = if (!layersDirty && links === linkLayer) state.markers else when {
             links.isEmpty() -> gameLayer
@@ -856,7 +924,18 @@ internal class MapRuntime(
         }
         linkLayer = links
         layersDirty = false
-        val rendered = state.copy(markers = markers, layout = layout, camera = camera)
+        val alerts = assessment.me?.let { me ->
+            val bounds = state.targetBounds ?: return@let null
+            val frame = link.snapshot ?: return@let null
+            if (links.isEmpty() || pendingScene || blockedFrame != null || targetBlocked() || !liveStream(time) ||
+                !state.projectionAllowed || !preferences.info.aimWarning.enabled && !preferences.info.missileWarning.enabled)
+                return@let null
+            val path = linkTracks.selfPath(frame, link.stream, bounds, me)
+            ThreatScene(path, bounds.project(me.position.x.toDouble(), me.position.z.toDouble()),
+                preferences.info.aimWarning, preferences.info.missileWarning)
+        }
+        val rendered = state.copy(markers = markers, layout = layout, camera = camera, threats = alerts,
+            linkUntil = if (links.isEmpty()) 0L else directory.receivedAt + STALE_MS)
         if (preferences.linkFollow.enabled) applyFollow(rendered, time)
         else current.value = rendered.copy(followMessage = "", followSample = null, followUntil = 0)
     }

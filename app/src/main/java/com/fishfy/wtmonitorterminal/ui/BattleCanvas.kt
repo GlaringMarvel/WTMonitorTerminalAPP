@@ -76,7 +76,8 @@ internal fun BattleCanvas(
     radiusPercent: Int = 15, circleCenter: Offset? = null, onCircle: (Offset) -> Unit = {},
     rocketSize: Int = AmmoOptions.DEFAULT_ICON_SIZE, bombSize: Int = AmmoOptions.DEFAULT_ICON_SIZE,
     overlay: MapOverlay? = null, scene: Long = 0, inputSession: Int = 0,
-    follow: FollowControls? = null, followUntil: Long = 0, sample: FollowSample? = null
+    follow: FollowControls? = null, followUntil: Long = 0, sample: FollowSample? = null,
+    threats: ThreatScene? = null, world: WorldBounds? = null, linkUntil: Long = Long.MAX_VALUE
 ) {
     val zoomRange = if (follow != null) LinkFollowOptions.ZOOM else NORMAL_MAP_ZOOM
     val bitmap = remember(image) { image.asImageBitmap() }
@@ -91,17 +92,27 @@ internal fun BattleCanvas(
         var contested = false
         for (marker in markers) {
             if (marker.from != null) end = maxOf(end, marker.started + 100L)
-            end = maxOf(end, marker.info?.animationEnd ?: 0L)
+            // 布局 2 停用装填补间，不再延长刷新。
+            // end = maxOf(end, marker.info?.animationEnd ?: 0L)
             if (marker.zoneSweep != null) contested = true
         }
         end to contested
     }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val pulsing = remember(markers, threats, canvasSize, camera, grid, crop, image, zoomRange) {
+        if (threats?.aim?.ring == true && threats.aim.enabled && canvasSize.width > 0 && canvasSize.height > 0) {
+            val region = MapViewport(canvasSize.width, canvasSize.height, image.width, image.height,
+                camera, grid.takeIf { crop }, zoomRange).visible()
+            region != null && markers.any { it.aimAlpha > 0 && it.point.u in region.left..region.right &&
+                it.point.v in region.top..region.bottom }
+        } else false
+    }
     var drawTime by remember { mutableLongStateOf(0L) }
     val animateUntil = maxOf(until, followUntil)
     val followFrame by rememberUpdatedState(follow?.frame)
-    LaunchedEffect(animateUntil, sweeping, followUntil, follow) {
-        // 位移和装填补间按帧绘制；只有扇区时限频。使用与网络时间戳相同的单调时钟。
-        while (drawTime < animateUntil || sweeping) {
+    LaunchedEffect(animateUntil, sweeping, followUntil, follow, pulsing, linkUntil) {
+        // 位移和跟随按帧绘制，扇区与告警脉冲限频。使用与网络时间戳相同的单调时钟。
+        while (drawTime < animateUntil || sweeping || pulsing && drawTime < linkUntil) {
             if (drawTime >= animateUntil) delay(50L)
             val advance = drawTime < followUntil
             drawTime = withFrameNanos { monotonic() }
@@ -119,7 +130,6 @@ internal fun BattleCanvas(
             input.current = camera
         }
     }
-    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val circle = remember(canvasSize, density, circleEnabled, radiusPercent) {
         if (circleEnabled && canvasSize.width > 0 && canvasSize.height > 0)
             CanvasCircle(canvasSize, density, radiusPercent) else null
@@ -286,7 +296,8 @@ internal fun BattleCanvas(
             }
             symbols.draw(this, markers, maxOf(drawTime, monotonic()), effects, airMap, view,
                 quick = quick, circleCenter = probeCenter, circleRadius = circle?.radius ?: 0f,
-                rocketSize = rocketSize, bombSize = bombSize, sample = sample, project = ::project)
+                rocketSize = rocketSize, bombSize = bombSize, sample = sample, project = ::project,
+                threats = threats, world = world, linkUntil = linkUntil, controls = overlay?.visible == true)
         }
         if (circle != null && probeCenter != null) clipRect {
             fun ring(radius: Float) {

@@ -109,7 +109,7 @@ class MapPageLayoutTest {
         ui.onNodeWithText(recovering).assertIsDisplayed()
         assertEquals(initial, canvas())
         ui.runOnIdle { link.value = link.value.copy(stale = true) }
-        ui.onNodeWithText("数据已过期 · 保留末帧").assertIsDisplayed()
+        ui.onNodeWithText("数据已过期，等待新帧").assertIsDisplayed()
         assertEquals(initial, canvas())
         ui.runOnIdle { link.value = LinkStatus(label = "正式流", active = true, heartbeat = true) }
         assertEquals(initial, canvas())

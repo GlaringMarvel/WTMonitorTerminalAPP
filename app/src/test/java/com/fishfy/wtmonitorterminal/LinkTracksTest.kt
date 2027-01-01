@@ -14,8 +14,8 @@ class LinkTracksTest {
         enemySeconds = 6, allySeconds = 5, ghostSeconds = 5)
     private val zero = Vec3(0f, 0f, 0f)
     private fun pos(x: Int) = Vec3(x.toFloat(), 0f, 100f)
-    private val enemy = Entity(1, 1, 1, true, 0, 0, pos(25), 0, null, null, null, null,
-        "enemy", "tank-1", "exp_tank")
+    private val enemy = Entity(1, 1, 1, true, 0, 0, pos(25), 0, null, protect = null, superTime = null,
+        name = "enemy", vehicle = "tank-1", type = "exp_tank")
     private val ally = enemy.copy(id = 2, enemy = false, name = "wing")
     private val me = ally.copy(id = 3, name = "self", type = null)
     private val missing = enemy.copy(position = zero)
@@ -94,19 +94,20 @@ class LinkTracksTest {
     @Test fun timedGhostExpiresOnceAndPersistentGhostFadesByFramesButEndsOnDeath() {
         show(frame(1, enemy), 0)
         show(frame(2, missing), 100)
+        show(frame(3, missing), 2600)
         assertTrue(tracks.tick(5099).single().ghost)
         assertTrue(tracks.tick(5100).isEmpty())
-        assertTrue(show(frame(3, missing), 5200).isEmpty())
+        assertTrue(show(frame(4, missing), 5200).isEmpty())
         val hold = on.copy(persistentGhosts = true)
-        show(frame(4, enemy), 5300, opt = hold)
-        repeat(24) { i -> show(frame(5L + i, missing), 5400L + i, opt = hold) }
-        assertEquals(.25f, tracks.tick(100_000).single().ghostOpacity, 0f)
-        assertTrue(show(frame(29, dead), 100_001, opt = hold).isEmpty())
-        show(frame(30, enemy), 100_002, opt = hold)
+        show(frame(5, enemy), 5300, opt = hold)
+        repeat(23) { i -> show(frame(6L + i, missing), 5400L + i, opt = hold) }
+        assertEquals(.25f, tracks.tick(5500).single().ghostOpacity, 0f)
+        assertTrue(show(frame(29, dead), 8000, opt = hold).isEmpty())
+        show(frame(30, enemy), 8002, opt = hold)
         val lost = frame(31, missing)
-        show(lost, 100_003, opt = hold)
-        assertTrue(show(lost, 100_004, opt = on).isEmpty())
-        assertTrue(show(lost, 100_005, opt = hold).isEmpty())
+        show(lost, 8003, opt = hold)
+        assertTrue(show(lost, 8004, opt = on).isEmpty())
+        assertTrue(show(lost, 8005, opt = hold).isEmpty())
     }
 
     @Test fun bothSidesDieOnceOnTheInclusiveTwoSecondBoundaryAndRespawnKeepsHistory() {
@@ -120,6 +121,7 @@ class LinkTracksTest {
         val revived = show(frame(4, enemy, ally), 2300)
         assertEquals(2, revived.count { it.kind == MarkerKind.CROSS })
         assertTrue(revived.all { it.from == null })
+        show(frame(5, enemy, ally), 5200)
         assertEquals(2, tracks.tick(7099).count { it.kind == MarkerKind.CROSS })
         assertEquals(MarkerSide.ENEMY, tracks.tick(7100).single { it.kind == MarkerKind.CROSS }.side)
         assertTrue(tracks.tick(8100).none { it.kind == MarkerKind.CROSS })
@@ -177,7 +179,7 @@ class LinkTracksTest {
         assertEquals(1, show(version, 40, stream = 1).size)
         val fallback = changed.copy(modeVersion = 2uL, fallback = true)
         assertEquals(2, show(fallback, 50, stream = 1).size)
-        assertTrue(show(fallback.copy(seq = 11, players = listOf(missing, ally)), 60, stream = 1).single().marked)
+        assertFalse(show(fallback.copy(seq = 11, players = listOf(missing, ally)), 60, stream = 1).single().marked)
         show(live.copy(seq = 12), 70)
         assertEquals(1, show(frame(13, dead), 80).count { it.kind == MarkerKind.CROSS })
         assertTrue(show(frame(1, dead), 90).isEmpty())
@@ -213,17 +215,16 @@ class LinkTracksTest {
         assertTrue(show(moving(8, 0, 0), 400).all { it.from == null })
     }
 
-    @Test fun staleFreezesLastPointAndHidesArrowsAndTextUntilANewAcceptedFrame() {
+    @Test fun staleClearsEveryDynamicLayerUntilANewAcceptedFrame() {
         val f = frame(1, enemy.copy(position = pos(200)), ally).copy(rockets = listOf(ammo))
         val live = show(f, 100)
         assertTrue(live.first().edge && live.first().label.isNotEmpty())
         assertTrue(live.drop(1).none { it.edge })
         assertSame(live, tracks.tick(3099))
         val stale = tracks.tick(3100)
-        assertEquals(live.map { it.point }, stale.map { it.point })
-        assertTrue(stale.all { !it.edge && it.label.isEmpty() })
+        assertTrue(stale.isEmpty())
         assertSame(stale, tracks.tick(3101, stale = false))
-        assertTrue(show(f, 3200).none { it.edge })
+        assertTrue(show(f, 3200).isEmpty())
         assertTrue(show(f.copy(seq = 2), 3300).first().edge)
         assertTrue(tracks.tick(3301, stale = true).none { it.edge })
         assertTrue(show(f.copy(seq = 2), 3302).none { it.edge })

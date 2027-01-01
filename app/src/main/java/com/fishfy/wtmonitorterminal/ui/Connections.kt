@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fishfy.wtmonitorterminal.data.link.SNAP_LAYOUT
 import com.fishfy.wtmonitorterminal.settings.*
 import com.fishfy.wtmonitorterminal.TerminalModel
 import java.net.Inet4Address
@@ -154,22 +155,51 @@ fun LinkPage(terminal: TerminalModel, back: () -> Unit, requestLan: () -> Unit) 
     val settings = terminal.settings
     val status by terminal.link.collectAsState()
     val allowed by terminal.allowed.collectAsState()
-    val current = settings.value.link
+    val current = settings.value.connection(status.source)
+    var editSource by rememberSaveable { mutableStateOf(status.source) }
     val memory = rememberConfigurationMemory()
-    val draft = memory.connection
-    draft.initialize(current)
-    ClearConfigurationOnExit { draft.clear(); memory.connectionImport.clear() }
+    val draft = if (editSource == LinkSource.HUB) memory.connection else memory.frp
+    draft.initialize(settings.value.connection(editSource))
+    SecureConfigurationWindow()
+    ClearConfigurationOnExit { memory.connection.clear(); memory.frp.clear(); memory.connectionImport.clear() }
+    fun save(connect: Boolean) {
+        if (draft.lengthError != null) return
+        try {
+            val number = draft.server.trim().takeIf { it.isNotEmpty() }?.let {
+                it.toIntOrNull() ?: throw IllegalArgumentException("请输入整数服务器编号，或留空")
+            }
+            val link = LinkConfig(draft.host.trim(), draft.port.trim().toIntOrNull() ?: 0, draft.key.trim(), draft.auto, number)
+            if (!settings.change { it.withConnection(editSource, link) }) {
+                draft.error = CONFIG_SAVE_ERROR
+                return
+            }
+            if (connect) terminal.switchLink(editSource)
+            back()
+        } catch (e: IllegalArgumentException) {
+            draft.error = e.message
+        }
+    }
 
     ScrollPage("连接与网络状态", back) {
+        SectionHeader("当前来源 · ${status.source.caption}")
+        if (settings.repairMessage.isNotBlank()) ErrorLine(settings.repairMessage)
         NetworkStatus(if (current == null) "未配置" else status.label, allowed, requestLan)
         if (current != null) {
             val latency = status.ping?.let { "$it ms" } ?: if (status.heartbeat) "已连接" else "离线"
             val server = status.server?.let { "数据口 #$it" } ?: if (status.fallback) "降级" else "等待数据"
             val seq = status.snapshot?.seq?.toString() ?: "—"
             val link = if (status.protocol > 0) {
-                " · 协议 v${status.protocol}" + if (status.lz4) " LZ4" else ""
+                " · 协议 v${status.protocol} 布局 $SNAP_LAYOUT"
             } else ""
             Hint("心跳 $latency · $server$link · ${status.bytesPerSecond / 1024} KB/s\n已收 ${status.count} 帧 · ${status.rate} 帧/秒 · 序号 $seq")
+            if (status.protocol > 0) {
+                fun compression(online: Boolean, lz4: Boolean) = if (!online) "未连接" else if (lz4) "LZ4" else "无压缩"
+                Hint("心跳口 ${compression(status.heartbeat, status.heartbeatLz4)} · 数据口 ${compression(status.server != null, status.dataLz4)}")
+                when {
+                    status.fallback -> Hint("仅玩家流，暂不提供弹药和炮口信息")
+                    status.full && terminal.mapRuntime.directory.identity.me?.state != 0 -> Hint("未识别到存活的本人，个人告警暂不可用")
+                }
+            }
             if (status.closingFallback) Hint("等待后端确认关闭降级流")
             if (status.active && status.problem.isNotBlank()) ErrorLine(status.problem)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -182,33 +212,31 @@ fun LinkPage(terminal: TerminalModel, back: () -> Unit, requestLan: () -> Unit) 
         Spacer(Modifier.height(12.dp))
         ConfigurationImportControl(settings, memory.connectionImport, connectionOnly = true, applied = back)
         SectionHeader("手动填写数据链")
-        Field(draft.host, "心跳主机名或 IPv4 地址") { draft.edit("心跳地址", it, 253) { value -> draft.host = value } }
-        Field(draft.port, "心跳端口", KeyboardType.Number) { draft.edit("心跳端口", it, 5) { value -> draft.port = value } }
-        CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-            Field(draft.key, "连接密钥 · 32 位十六进制", KeyboardType.Password, secret = true) {
-                draft.edit("连接密钥", it, 32) { value -> draft.key = value }
-            }
-        }
-        Field(draft.server, "首选服务器编号（可选）", KeyboardType.Number) {
-            draft.edit("服务器编号", it, 10) { value -> draft.server = value }
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("自动连接", Modifier.weight(1f), color = colors.onSurface)
-            Switch(draft.auto, { draft.auto = it })
-        }
-        ErrorLine(draft.lengthError ?: draft.error)
-        Hint("密钥仅保存在应用本地。数据链使用明文传输，请仅在可信网络内使用。")
-        PrimaryButton("保存", {
-            if (draft.lengthError != null) return@PrimaryButton
-            try {
-                val number = draft.server.trim().takeIf { it.isNotEmpty() }?.let {
-                    it.toIntOrNull() ?: throw IllegalArgumentException("请输入整数服务器编号，或留空")
+        OptionTabs(LinkSource.entries, editSource, LinkSource::caption) { editSource = it }
+        Hint("两套资料分别保存。切换标签只编辑，冷启动默认选择 Hub。")
+        key(editSource) {
+            Field(draft.host, "心跳主机名或 IPv4 地址") { draft.edit("心跳地址", it, 253) { value -> draft.host = value } }
+            Field(draft.port, "心跳端口", KeyboardType.Number) { draft.edit("心跳端口", it, 5) { value -> draft.port = value } }
+            CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                Field(draft.key, "连接密钥 · 32 位十六进制", KeyboardType.Password, secret = true) {
+                    draft.edit("连接密钥", it, 32) { value -> draft.key = value }
                 }
-                val link = LinkConfig(draft.host.trim(), draft.port.trim().toIntOrNull() ?: 0, draft.key.trim(), draft.auto, number)
-                if (settings.change { it.copy(link = link) }) back() else draft.error = CONFIG_SAVE_ERROR
-            } catch (e: IllegalArgumentException) {
-                draft.error = e.message
             }
-        }, modifier = Modifier.fillMaxWidth())
+            Field(draft.server, "首选服务器编号（可选）", KeyboardType.Number) {
+                draft.edit("服务器编号", it, 10) { value -> draft.server = value }
+            }
+            if (editSource == LinkSource.HUB) {
+                Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("自动连接", Modifier.weight(1f), color = colors.onSurface)
+                    Switch(draft.auto, { draft.auto = it })
+                }
+            } else Hint("FRP 需手动连接。请确认心跳口和服务器公布的数据口均可从手机访问。")
+            ErrorLine(draft.lengthError ?: draft.error)
+            Hint("密钥保存在应用本地。数据链使用明文传输，请仅在可信网络内使用。")
+            PrimaryButton("保存", { save(false) }, Modifier.fillMaxWidth())
+            if (editSource != status.source) {
+                OutlinedButton({ save(true) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("切换并连接") }
+            }
+        }
     }
 }

@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 class P5PlayersUiTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val directory = PlayerDirectory()
-    private val status = mutableStateOf(LinkStatus(active = true, heartbeat = true, label = "正式流"))
+    private val status = mutableStateOf(LinkStatus(active = true, heartbeat = true, server = 1, label = "正式流"))
     private val prefs = mutableStateOf(Preferences(fullMap = false))
     private var markRefreshes = 0
 
@@ -55,6 +55,7 @@ class P5PlayersUiTest {
         val frame = rosterFrame(1, testWing)
         ui.runOnIdle {
             assertTrue(terminal.settings.change { it.copy(nickname = "Wing Man", squad = setOf("Fox")) })
+            terminal.configure(terminal.settings.value)
             runtime.updateLink(status.value.copy(snapshot = frame))
         }
         click("玩家")
@@ -73,6 +74,7 @@ class P5PlayersUiTest {
             assertEquals("", terminal.settings.value.nickname)
             assertNull(runtime.directory.identity.me)
             assertSame(frame, runtime.directory.frame)
+            assertTrue(runtime.directory.stale)
             assertEquals(setOf("Fox"), terminal.settings.value.squad)
         }
     }

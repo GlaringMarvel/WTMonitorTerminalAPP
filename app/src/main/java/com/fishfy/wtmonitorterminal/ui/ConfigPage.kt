@@ -44,11 +44,13 @@ internal class ConfigurationMemory : ViewModel() {
     val config = ConfigurationDraft()
     val connectionImport = ConfigurationDraft()
     val connection = ConnectionDraft()
+    val frp = ConnectionDraft()
 
     override fun onCleared() {
         config.clear()
         connectionImport.clear()
         connection.clear()
+        frp.clear()
     }
 }
 
@@ -66,6 +68,8 @@ internal class ConfigurationDraft {
     var useGameHost by mutableStateOf(false)
     var exportKind by mutableStateOf<ConfigKind?>(null)
     var includeGameHost by mutableStateOf(false)
+    var confirmEdit by mutableStateOf(false)
+    var exportSource by mutableStateOf<LinkSource?>(null)
     var pendingExport: String? = null
     var resetSection by mutableStateOf<SettingsSection?>(null)
 
@@ -117,6 +121,8 @@ internal class ConfigurationDraft {
         busy = false
         useGameHost = false
         exportKind = null
+        exportSource = null
+        confirmEdit = false
         includeGameHost = false
         pendingExport = null
         resetSection = null
@@ -171,6 +177,17 @@ private fun Context.configurationActivity(): ComponentActivity? = when (this) {
     is ComponentActivity -> this
     is ContextWrapper -> baseContext.takeIf { it !== this }?.configurationActivity()
     else -> null
+}
+
+@Composable
+internal fun SecureConfigurationWindow() {
+    val window = LocalContext.current.configurationActivity()?.window
+    DisposableEffect(window) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        val restore = window != null && window.attributes.flags and flag == 0
+        if (restore) window?.addFlags(flag)
+        onDispose { if (restore) window?.clearFlags(flag) }
+    }
 }
 
 @Composable
@@ -319,7 +336,7 @@ private fun SettingsSection.configurationLabel(): String = when (this) {
 }
 
 private fun SettingsSection.configurationImpact(): String = when (this) {
-    SettingsSection.CONNECTION -> "清除数据链连接资料与游戏电脑 8111 地址，关闭自动连接。"
+    SettingsSection.CONNECTION -> "清除 Hub 和 FRP 两套连接资料与游戏电脑 8111 地址，关闭自动连接。"
     SettingsSection.IDENTITY -> "清除本人昵称与队友名单。连接资料和显示偏好保持不变。"
     SettingsSection.MAP -> "恢复地图绘制、显示和视角偏好，重置数据链跟随，退出全屏并展开功能栏。连接资料、名单和快捷区折叠设置保持不变。"
     SettingsSection.PLAYER_FIELDS, SettingsSection.ROCKET_FIELDS, SettingsSection.BOMB_FIELDS ->
@@ -327,7 +344,7 @@ private fun SettingsSection.configurationImpact(): String = when (this) {
     SettingsSection.AMMO_FILTERS -> "恢复火箭弹和炸弹的筛选开关与阈值。绘制开关、图标尺寸和显示字段保持不变。"
     SettingsSection.APPLICATION -> "恢复主题、屏幕方向、常亮及地图更新地址等应用偏好。"
     SettingsSection.QUICK_AND_CIRCLE -> "恢复快捷区布局、触发方式、探测圈开关和半径。显示字段、网络和名单保持不变。"
-    SettingsSection.ALL -> "清除连接资料、8111 地址、本人昵称、队友名单与地图更新地址，恢复全部长期偏好，退出全屏并展开功能栏。"
+    SettingsSection.ALL -> "清除 Hub 和 FRP 两套连接资料、8111 地址、本人昵称、队友名单与地图更新地址，恢复全部长期偏好，退出全屏并展开功能栏。"
 }
 
 @Composable
@@ -337,6 +354,23 @@ fun ConfigPage(terminal: TerminalModel, back: () -> Unit) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     ClearConfigurationOnExit(draft::clear)
+    if (draft.editing) SecureConfigurationWindow()
+    val configured = LinkSource.entries.filter { settings.value.connection(it) != null }
+    fun openEditor() {
+        draft.confirmEdit = false
+        draft.clearEditor()
+        try {
+            draft.text = exportConfig(settings.value, ConfigKind.FULL)
+            draft.editing = true
+        } catch (_: IllegalArgumentException) {
+            draft.error = "当前设置无法导出，请检查设置后重试"
+        }
+    }
+    if (draft.confirmEdit) ConfigurationDialog("确认查看连接密钥", { draft.confirmEdit = false }) {
+        Text("完整配置将显示 ${configured.joinToString { it.caption }} 的全部明文密钥，请注意周围环境。")
+        PrimaryButton("继续编辑", ::openEditor, Modifier.fillMaxWidth())
+        TextButton({ draft.confirmEdit = false }) { Text("取消") }
+    }
     val writer = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val text = draft.pendingExport
         if (uri == null || text == null) {
@@ -347,7 +381,7 @@ fun ConfigPage(terminal: TerminalModel, back: () -> Unit) {
             draft.error = null
             try {
                 withContext(Dispatchers.IO) { writeConfigurationDocument(resolver, uri, text) }
-                draft.message = "配置已导出，请妥善保管包含密钥的文件"
+                draft.message = "配置已导出，请妥善保管文件"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -360,17 +394,12 @@ fun ConfigPage(terminal: TerminalModel, back: () -> Unit) {
     }
     ScrollPage("配置管理", { draft.clear(); back() }) {
         Hint("仅连接资料用于共享获授权的连接。完整配置用于个人备份和换机。两者都不包含设备标识、运行态或地图资源。地图全屏与收起功能栏只保存在本机，导入时保持不变。")
+        if (settings.repairMessage.isNotBlank()) Hint(settings.repairMessage)
         SectionHeader("导入与配置文本")
         ConfigurationImportControl(settings, draft)
         Hint("配置文本可能包含明文连接密钥。草稿仅保留在内存，旋转屏幕可继续编辑，离开页面会清除。系统回收应用后需重新输入。")
         OutlinedButton({
-            draft.clearEditor()
-            try {
-                draft.text = exportConfig(settings.value, ConfigKind.FULL)
-                draft.editing = true
-            } catch (_: IllegalArgumentException) {
-                draft.error = "当前设置无法导出，请检查设置后重试"
-            }
+            if (configured.isEmpty()) openEditor() else draft.confirmEdit = true
         }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !draft.busy) { Text("编辑当前完整配置") }
         OutlinedButton({
             draft.clearEditor()
@@ -399,7 +428,12 @@ fun ConfigPage(terminal: TerminalModel, back: () -> Unit) {
             TextButton(draft::clearEditor, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("取消文本编辑") }
         }
         SectionHeader("导出备份")
-        OutlinedButton({ draft.exportKind = ConfigKind.CONNECTION; draft.includeGameHost = false },
+        Hint("旧版 APP 可读 Hub 单套资料。FRP 单套和新版完整备份需要支持双来源的 APP。")
+        OutlinedButton({
+            draft.exportSource = configured.singleOrNull()
+            draft.exportKind = ConfigKind.CONNECTION
+            draft.includeGameHost = false
+        },
             Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !draft.busy) { Text("导出仅连接资料") }
         OutlinedButton({ draft.exportKind = ConfigKind.FULL }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
             enabled = !draft.busy) { Text("导出完整配置") }
@@ -412,23 +446,34 @@ fun ConfigPage(terminal: TerminalModel, back: () -> Unit) {
     }
     draft.exportKind?.let { kind ->
         ConfigurationDialog("确认导出风险", { draft.exportKind = null }) {
-            Text("导出文件可能包含明文连接密钥。请仅保存到可信位置，并仅向获授权的人分享。真实连接资料应与 APK 分开保管。")
+            val single = kind == ConfigKind.CONNECTION
+            if (single) {
+                if (configured.isEmpty()) Text("请先配置数据链再导出连接资料")
+                else {
+                    Text("选择一套连接资料")
+                    configured.forEach { source ->
+                        ConfigurationCheck(draft.exportSource == source, source.caption) { draft.exportSource = source }
+                    }
+                }
+            }
+            val included = if (single) configured.filter { it == draft.exportSource } else configured
+            if (included.isNotEmpty()) Text("将导出 ${included.joinToString { it.caption }}，包含 ${included.size} 份明文连接密钥。请仅保存到可信位置，并仅向获授权的人分享。")
             Text(if (kind == ConfigKind.CONNECTION) "仅导出连接资料，不包含本人昵称、队友名单或显示偏好。" else
-                "完整配置包含本人昵称、队友名单与长期偏好。地图全屏与收起功能栏、设备标识、运行态和地图资源不会导出。")
+                "完整配置包含 8111 地址、本人昵称、队友名单与长期偏好。地图全屏与收起功能栏、设备标识、运行态和地图资源不会导出。")
             if (kind == ConfigKind.CONNECTION) ConfigurationCheck(draft.includeGameHost,
                 "同时导出游戏电脑 8111 地址") { draft.includeGameHost = it }
-            PrimaryButton("了解风险并选择保存位置", {
+            if (!single || included.isNotEmpty()) PrimaryButton("了解风险并选择保存位置", {
                 draft.error = null
                 draft.message = null
                 draft.exportKind = null
                 draft.pendingExport = try {
-                    exportConfig(settings.value, kind, draft.includeGameHost)
+                    exportConfig(settings.value, kind, draft.includeGameHost, draft.exportSource ?: LinkSource.HUB)
                 } catch (e: IllegalArgumentException) {
                     draft.error = e.message ?: "配置导出失败，请检查设置"
                     null
                 }
                 if (draft.pendingExport != null) try {
-                    writer.launch(if (kind == ConfigKind.CONNECTION) "wtmonitor-connection.json" else "wtmonitor-full.json")
+                    writer.launch(if (kind == ConfigKind.CONNECTION) "wtmonitor-${draft.exportSource?.field}.json" else "wtmonitor-full.json")
                 } catch (_: Exception) {
                     draft.pendingExport = null
                     draft.error = "无法打开文件保存界面，请稍后重试"

@@ -1,6 +1,11 @@
 package com.fishfy.wtmonitorterminal
 
 import android.graphics.Bitmap
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.test.core.app.ApplicationProvider
 import android.graphics.Color
 import android.os.Looper
 import androidx.compose.ui.geometry.Offset
@@ -9,6 +14,8 @@ import com.fishfy.wtmonitorterminal.data.link.*
 import com.fishfy.wtmonitorterminal.data.maps.*
 import com.fishfy.wtmonitorterminal.domain.*
 import com.fishfy.wtmonitorterminal.settings.InfoOptions
+import com.fishfy.wtmonitorterminal.settings.LinkConfig
+import com.fishfy.wtmonitorterminal.settings.LinkSource
 import com.fishfy.wtmonitorterminal.settings.LinkEffects
 import com.fishfy.wtmonitorterminal.settings.LinkFollowOptions
 import com.fishfy.wtmonitorterminal.settings.MapDisplay
@@ -25,6 +32,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.Shadows.shadowOf
 import java.io.File
+import java.io.DataInputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -85,7 +96,7 @@ class MapRuntimeTest {
         seq = seq, tick = seq.toULong(), mode = 1, modeVersion = 1uL,
         air = false, fallback = false, keyframe = true,
         players = listOf(Entity(0, seq, 1, true, 0, 0, Vec3(x, 0f, z),
-            0, null, null, null, null, name, "exp_tank", "exp_tank")),
+            0, null, protect = null, superTime = null, name = name, vehicle = "exp_tank", type = "exp_tank")),
         units = emptyList(), rockets = emptyList(), bombs = emptyList()
     )
 
@@ -401,7 +412,8 @@ class MapRuntimeTest {
     @Test fun twoInstancesReceiveTheSameFramesButDoNotShareMarksSquadViewOrSelection() {
         val scope = scope()
         val a = runtime(scope)
-        val b = runtime(scope)
+        var time = 1_000L
+        val b = MapRuntime(scope, matcher(), { bitmap() }) { time }
         val g = geometry()
         val playing = status(g, live(g, "ground"))
         val options = Preferences(info = InfoOptions(circleEnabled = true))
@@ -423,6 +435,13 @@ class MapRuntimeTest {
             assertTrue(a.state.value.markers.last().squad)
             assertFalse(b.state.value.markers.any { it.marked || it.squad })
             b.updatePreferences(options.copy(nickname = "Wing"))
+            assertNull(b.directory.identity.me)
+            assertTrue(b.directory.stale)
+            assertTrue(b.state.value.markers.none { it.link })
+            // A nickname change waits for a new formal keyframe, even at the same sequence.
+            time++
+            val renamed = same.copy(stream = same.stream + 1, snapshot = same.snapshot!!.copy(), receivedAt = time)
+            b.updateLink(renamed)
             assertEquals(wing, b.directory.identity.me)
             assertTrue(b.directory.rows.last().locked)
             assertNull(a.directory.identity.me)
@@ -451,8 +470,9 @@ class MapRuntimeTest {
             a.updateGame(playing.copy(epoch = 2, battleClosed = true))
             assertFalse(a.directory.hasMarks)
             assertNull(a.directory.frame)
-            val next = requireNotNull(same.snapshot).copy(seq = 9)
-            b.updateLink(same.copy(snapshot = next))
+            val next = requireNotNull(renamed.snapshot).copy(seq = 9, keyframe = false)
+            time++
+            b.updateLink(renamed.copy(snapshot = next, receivedAt = time))
             assertSame(next, b.directory.frame)
             assertNull(a.directory.frame)
             assertEquals(wing, b.directory.identity.me)
@@ -773,7 +793,7 @@ class MapRuntimeTest {
         }
     }
 
-    @Test fun duplicateCannotReviveStaleLabelButNewSessionWithSameSeqCan() {
+    @Test fun duplicateCannotReviveStaleMarkersButNewSessionWithSameSeqCan() {
         val scope = scope()
         var time = 1_000L
         val runtime = MapRuntime(scope, matcher(), { bitmap() }) { time }
@@ -787,15 +807,15 @@ class MapRuntimeTest {
             assertTrue(runtime.directory.setMark(1, true))
             time += 3_000
             runtime.tick()
-            val stale = runtime.state.value.markers.single()
-            assertTrue(stale.label.isEmpty() && !stale.edge)
+            assertTrue(runtime.state.value.markers.isEmpty())
+            assertNull(runtime.directory.identity.me)
             runtime.updateLink(link(1).copy(stream = 1))
-            assertEquals(stale, runtime.state.value.markers.single())
+            assertTrue(runtime.state.value.markers.isEmpty())
             runtime.resetLinkSource(sameSource = true)
             assertTrue(runtime.directory.rows.single().marked)
             runtime.updateLink(link(1).copy(stream = 2))
             val fresh = runtime.state.value.markers.single()
-            assertTrue(fresh.marked && fresh.edge && fresh.label == "Enemy")
+            assertTrue(!fresh.marked && fresh.edge && fresh.label == "Enemy")
             assertNull(fresh.from)
             runtime.resetLinkSource()
             assertTrue(runtime.directory.rows.isEmpty())
@@ -1175,7 +1195,7 @@ class MapRuntimeTest {
         }
     }
 
-    @Test fun staleLinkKeepsTheMarkerIconButHidesItsText() {
+    @Test fun staleLinkRemovesAllDynamicMarkersButKeepsTheMap() {
         val scope = scope()
         val g = geometry()
         val source = live(g, "ground")
@@ -1188,9 +1208,9 @@ class MapRuntimeTest {
             runtime.updateLink(link(1))
             pumpUntil { runtime.state.value.markers.any { it.kind == MarkerKind.PLAYER && it.label == "Enemy" } }
             runtime.updateLink(link(1, stale = true))
-            pumpUntil { runtime.state.value.markers.any { it.kind == MarkerKind.PLAYER && it.label.isEmpty() } }
-            val marker = runtime.state.value.markers.first { it.kind == MarkerKind.PLAYER }
-            assertEquals("", marker.label)
+            assertTrue(runtime.state.value.markers.none { it.link })
+            assertNotNull(runtime.state.value.image)
+            assertTrue(runtime.directory.stale)
         } finally {
             runtime.close()
             scope.cancel()
@@ -1634,6 +1654,168 @@ class MapRuntimeTest {
             assertFalse(ownership.needsRecheck)
         } finally {
             image.recycle()
+        }
+    }
+
+    @Test fun v4RoomAndExpiryKeepAlertLayersInSyncWithTheDirectoryAndFollow() {
+        val scope = scope()
+        var time = 1000L
+        val runtime = MapRuntime(scope, matcher(), { bitmap() }) { time }
+        try {
+            val world = geometry(maxX = 40000.0, maxY = 40000.0)
+            install(runtime, map("ground", area("ground", width = 40000.0, height = 40000.0)))
+            runtime.updateGame(status(world, live(world, "ground")))
+            pumpUntil { runtime.state.value.identity == MapIdentityStatus.MATCHED }
+            val options = InfoOptions().let { it.copy(rockets = it.rockets.copy(draw = false),
+                missileWarning = it.missileWarning.copy(enabled = true), aimWarning = it.aimWarning.copy(enabled = true)) }
+            val prefs = Preferences(nickname = "一号", info = options, linkFollow = LinkFollowOptions(enabled = true))
+            runtime.updatePreferences(prefs)
+            val rooms = ViewerFixtures.load("10")
+            val feed = Feed()
+            fun send(frame: Snapshot): LinkStatus {
+                time += 10
+                assertTrue(feed.accept(frame, time))
+                return runtime.updateLink(link(frame.seq).copy(snapshot = frame, receivedAt = time,
+                    protocol = 4, stream = feed.stream))
+            }
+            send(rooms.first())
+            assertEquals(1, runtime.lockCount)
+            val state = runtime.state.value
+            assertNotNull(state.threats)
+            assertSame(state.markers.single { it.kind == MarkerKind.SELF }, state.threats!!.self)
+            assertTrue(state.markers.any { it.aimAlpha > 0 })
+            assertTrue(state.markers.any { it.missile != null })
+            val menu = runtime.directory.rows[1].target
+            assertTrue(runtime.directory.setMark(menu, true))
+            runtime.updatePreferences(prefs.copy(fullMap = false))
+            val mixed = runtime.state.value
+            assertTrue(mixed.markers.none { it.link && it.kind == MarkerKind.SELF })
+            assertNull(mixed.threats!!.self)
+            assertEquals(state.threats.position, mixed.threats.position)
+            runtime.updatePreferences(prefs)
+            send(rooms.last())
+            assertNull(runtime.lockCount)
+            assertNull(runtime.state.value.threats)
+            assertFalse(runtime.directory.setMark(menu, true))
+            assertFalse(runtime.directory.hasMarks)
+            assertTrue(runtime.state.value.markers.none { it.from != null || it.aimAlpha > 0 || it.missile != null })
+            val first = send(rooms.first())
+            assertEquals(1, runtime.lockCount)
+            time += 2999
+            runtime.tick()
+            assertEquals(1, runtime.lockCount)
+            time++
+            runtime.updateLink(first)
+            assertNull(runtime.lockCount)
+            assertNull(runtime.directory.identity.me)
+            assertTrue(runtime.state.value.markers.none { it.link })
+            assertNull(runtime.state.value.threats)
+            assertNotNull(runtime.state.value.image)
+        } finally { runtime.close(); scope.cancel() }
+    }
+
+    @Test fun roomSwitchThenHubDirectHubThroughBothSocketsAndTheViewModel() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val address = InetAddress.getByName("127.0.0.1")
+        val store = ViewModelStore()
+        val factory = viewModelFactory {
+            initializer<TerminalModel> { TerminalModel(app) { _, port -> InetSocketAddress(address, port) } }
+        }
+        val terminal = ViewModelProvider.create(store, factory)[TerminalModel::class]
+        val initial = terminal.settings.value
+        val runtime = terminal.mapRuntime
+        val scene = "local-session"
+        val dir = kotlin.io.path.createTempDirectory(app.cacheDir.toPath(), scene).toFile()
+        val image = dir.resolve("base.png")
+        val workers = scope()
+        fun listener() = ServerSocket(0, 4, address).apply { soTimeout = 6000 }
+        try {
+            pumpUntil { !terminal.library.state.value.loading }
+            image.outputStream().use { bitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            install(runtime, map(scene, area(scene, width = 40000.0, height = 40000.0)).copy(directory = dir))
+            runtime.selectManual(scene)
+            pumpUntil { runtime.state.value.projectionAllowed }
+            listener().use { hb -> listener().use { data ->
+                val hub = LinkConfig("test.invalid", hb.localPort, "12".repeat(16), true, null)
+                val frp = hub.copy(key = "34".repeat(16), autoConnect = false)
+                val payload = ViewerFixtures.bytes("10-room-switch-v4.bin")
+                val split = ViewerFixtures.index.getJSONObject("10-room-switch-v4.bin")
+                    .getJSONArray("frames").getJSONObject(2).getInt("wire_offset")
+                val allowSwitch = CompletableDeferred<Unit>()
+                val server = workers.async(Dispatchers.IO) {
+                    for ((i, endpoint) in listOf(hub, frp, hub).withIndex()) hb.accept().use { control ->
+                        control.soTimeout = 4000
+                        val hello = DataInputStream(control.getInputStream()).receive(HELLO).fields()
+                        assertTrue(hello["key"] == endpoint.key)
+                        assertEquals("4", hello["v"])
+                        assertEquals("2", hello["snap_layout"])
+                        control.getOutputStream().send(WELCOME,
+                            "v=4 snap_layout=2 sid=s tok=t ttl=60000 hb=1000 srv=4,test.invalid,${data.localPort},1,0")
+                        data.accept().use { socket ->
+                            socket.soTimeout = 4000
+                            val input = DataInputStream(socket.getInputStream())
+                            val dataHello = input.receive(DHELLO).fields()
+                            assertEquals("4", dataHello["v"])
+                            assertEquals("2", dataHello["snap_layout"])
+                            assertNull(dataHello["lz4"])
+                            val out = socket.getOutputStream()
+                            out.send(DACK, "ok=1 code=0 v=4 snap_layout=2")
+                            input.receive(DSTART)
+                            out.write(payload, 0, split)
+                            if (i == 0) {
+                                withTimeout(3000) { allowSwitch.await() }
+                                out.write(payload, split, payload.size - split)
+                            }
+                            // Cancellation must release the old socket before the next request starts.
+                            assertEquals(DBYE, assertThrows(Refused::class.java) { input.receive(DSTART) }.messageType)
+                        }
+                    }
+                }
+                fun awaitFrame(source: LinkSource, count: Long): LinkStatus {
+                    pumpUntil {
+                        if (server.isCompleted) runBlocking { server.await() }
+                        terminal.link.value.run { this.source == source && full && this.count == count }
+                    }
+                    return terminal.link.value.also { assertSame(it.snapshot, runtime.directory.frame) }
+                }
+                assertTrue(terminal.settings.change { it.copy(link = hub, frpLink = frp, nickname = "一号",
+                    info = it.info.copy(missileWarning = it.info.missileWarning.copy(enabled = true))) })
+                terminal.configure(terminal.settings.value)
+                val first = awaitFrame(LinkSource.HUB, 1)
+                assertEquals(1, runtime.lockCount)
+                assertTrue(runtime.state.value.markers.any { it.missile != null })
+                allowSwitch.complete(Unit)
+                val other = awaitFrame(LinkSource.HUB, 2)
+                assertEquals(first.snapshot!!.seq, other.snapshot!!.seq)
+                assertEquals(first.stream + 1, other.stream)
+                assertEquals(listOf("三号", "四号"), runtime.directory.rows.map { it.name })
+                assertNull(runtime.lockCount)
+                var stream = other.stream
+                for (source in listOf(LinkSource.FRP, LinkSource.HUB)) {
+                    terminal.switchLink(source)
+                    assertTrue(runtime.directory.rows.isEmpty())
+                    assertTrue(runtime.state.value.markers.none { it.link })
+                    assertNull(runtime.lockCount)
+                    assertNull(runtime.state.value.threats)
+                    val next = awaitFrame(source, 1)
+                    assertTrue(runtime.state.value.markers.none { it.link && it.from != null })
+                    assertTrue(next.stream > stream)
+                    stream = next.stream
+                    assertEquals(1, runtime.lockCount)
+                    assertNotNull(runtime.state.value.threats)
+                }
+                terminal.disconnectLink()
+                pumpUntil { server.isCompleted && !terminal.link.value.active }
+                runBlocking { server.await() }
+                assertNull(runtime.lockCount)
+                assertTrue(runtime.state.value.markers.none { it.link })
+            } }
+        } finally {
+            workers.cancel()
+            terminal.settings.change { initial }
+            store.clear()
+            image.delete()
+            dir.delete()
         }
     }
 }

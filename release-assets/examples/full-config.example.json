@@ -44,8 +44,8 @@
   "info": {
     "players": {
       "normal": ["PLAYER", "DISTANCE"],
-      "quick": ["PLAYER", "VEHICLE", "DISTANCE", "ALTITUDE", "HEADING", "RELOAD", "PROTECTION", "SPEED", "CLOSURE"],
-      "circle": ["PLAYER", "VEHICLE", "DISTANCE", "ALTITUDE", "HEADING", "RELOAD", "PROTECTION", "SPEED", "CLOSURE"]
+      "quick": ["PLAYER", "VEHICLE", "DISTANCE", "ALTITUDE", "HEADING", "PROTECTION", "SPEED", "CLOSURE"],
+      "circle": ["PLAYER", "VEHICLE", "DISTANCE", "ALTITUDE", "HEADING", "PROTECTION", "SPEED", "CLOSURE"]
     },
     "rockets": {
       "draw": true,

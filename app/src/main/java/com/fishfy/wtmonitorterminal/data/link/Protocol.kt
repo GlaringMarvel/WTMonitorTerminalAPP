@@ -22,22 +22,21 @@ internal const val SNAP = 19
 internal const val DBYE = 20
 internal const val META = 21
 
-// 下游协议版本：v2 为旧版；v3 在每条记录末尾追加 observer_count/confidence_flags，
-// 并可协商 LZ4 块压缩。Hub 同时接受 v2/v3；客户端优先 v3，旧 Hub 拒绝时回退 v2。
-internal const val VERSION_V2 = 2
-internal const val VERSION_V3 = 3
-internal const val VERSION = VERSION_V3
+internal const val VERSION_V4 = 4
+internal const val SNAP_LAYOUT = 2
+internal const val VIEWER_PROTOCOL = "v=$VERSION_V4 snap_layout=$SNAP_LAYOUT"
+internal const val INCOMPATIBLE_PROTOCOL = "数据链协议不兼容，需要 v$VERSION_V4 布局 $SNAP_LAYOUT"
 
 // 外层帧 flags：只有 Snapshot(19) 可以置位，payload 为 [u32 LE raw_len][LZ4 裸块]。
 internal const val FRAME_FLAG_LZ4 = 0x80
 
-// v3 记录末尾 confidence_flags 的位定义。
+// 观看口观测尾的 confidence_flags。
 internal const val CONFIDENCE_STALE = 0x01
 internal const val CONFIDENCE_EXTRAPOLATED = 0x02
 
-internal class Refused(val code: Int) : IOException(when (code) {
+internal class Refused(val code: Int, val messageType: Int? = null) : IOException(when (code) {
     0 -> "服务器关闭连接"
-    1 -> "协议版本不兼容"
+    1 -> INCOMPATIBLE_PROTOCOL
     2 -> "客户端密钥错误"
     3 -> "会话令牌失效"
     4 -> "数据服务器配额已满"
@@ -48,21 +47,41 @@ internal class Refused(val code: Int) : IOException(when (code) {
     9 -> "连接空闲超时"
     else -> "服务器错误 $code"
 }) {
-    val permanent get() = code == 1 || code == 2
+    val permanent get() = code == 2
 }
 
+private val negotiationKeys = setOf("v", "snap_layout", "lz4", "ok", "code")
+
 internal class Packet(val type: Int, val payload: ByteArray, val flags: Int = 0) {
-    fun fields(): Map<String, String> {
+    fun fields(): Map<String, String> = parseFields(negotiating = false)
+
+    fun handshake(requestedLz4: Boolean): Map<String, String> {
+        require(type == WELCOME || type == DACK)
+        val fields = parseFields(negotiating = true)
+        if (type == DACK && fields["ok"] != "1") {
+            val code = fields["code"]?.toIntOrNull()
+            throw Refused(code?.takeIf { it > 0 && it.toString() == fields["code"] } ?: 5)
+        }
+        require(fields.getOrDefault("ok", "1") == "1" && fields.getOrDefault("code", "0") == "0")
+        if (fields["v"] != VERSION_V4.toString() || fields["snap_layout"] != SNAP_LAYOUT.toString())
+            throw Refused(1, type)
+        val lz4 = fields["lz4"]
+        require(lz4 == null || lz4 == "0" || requestedLz4 && lz4 == "1")
+        return fields
+    }
+
+    private fun parseFields(negotiating: Boolean): Map<String, String> {
         require(payload.size <= 65536)
         val result = LinkedHashMap<String, String>()
         for (word in payload.decodeToString(throwOnInvalidSequence = true).split(' ')) {
             if (word.isEmpty()) continue
             val i = word.indexOf('=')
-            if (i > 0) {
-                val key = word.substring(0, i)
-                // 与 Hub ParseKV 一致：只按字面空格切分，跳过连续空格，同名键首次出现者生效。
-                if (key !in result) result[key] = word.substring(i + 1)
+            val key = word.substringBefore('=')
+            if (negotiating && key in negotiationKeys) {
+                // 协商键必须在普通字段的“首次生效”规则折叠重复项之前检查。
+                require(i > 0 && i < word.lastIndex && key !in result)
             }
+            if (i > 0 && key !in result) result[key] = word.substring(i + 1)
         }
         return result
     }
@@ -85,7 +104,8 @@ internal fun DataInputStream.receive(vararg allowed: Int, onBytes: (Int) -> Unit
         val flags = readUnsignedByte()
         val msg = Packet(type, ByteArray(size - 2).also { readFully(it) }, flags)
         onBytes(size + 4)
-        if (type == BYE || type == DBYE) throw Refused(msg.fields()["code"]?.toInt() ?: 0)
+        require(type == SNAP || flags == 0) { "非快照消息标志错误" }
+        if (type == BYE || type == DBYE) throw Refused(msg.fields()["code"]?.toInt() ?: 0, type)
         if (type in allowed) return msg
         require(type !in 1..9 && type !in 16..21)
     }
@@ -117,7 +137,7 @@ internal fun encodeNick(nick: String): String {
  * 解压前先校验 raw_len 在 1..262144 内，防解压炸弹；最后核对输出长度。
  */
 internal fun decompressLz4Block(payload: ByteArray): ByteArray {
-    require(payload.size >= 4) { "LZ4 数据不足" }
+    require(payload.size > 4) { "LZ4 数据不足" }
     val raw = (ByteBuffer.wrap(payload, 0, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL)
     require(raw in 1..262144L) { "LZ4 解压长度错误" }
     val size = raw.toInt()
@@ -181,22 +201,24 @@ data class Vec3(val x: Float, val y: Float, val z: Float) {
 data class Entity(
     val slot: Int, val id: Long, val revision: Long, val enemy: Boolean, val state: Int,
     val flags: Int, val position: Vec3, val yaw: Int?, val velocity: Vec3?,
-    val reload: Int?, val protect: Int?, val superTime: Float?,
+    // val reload: Int?,  // 布局 2 停用装填，不占字节。
+    val protect: Int?, val superTime: Float?,
     val name: String?, val vehicle: String?, val type: String?,
-    // 仅 v3 记录末尾携带；v2 无此字段时为 null。
-    val observerCount: Int? = null, val confidenceFlags: Int? = null
+    val observerCount: Int? = null, val confidenceFlags: Int? = null,
+    val gunDirection: Vec3? = null
 )
 
 data class Munition(
     val slot: Int, val id: Long, val revision: Long, val position: Vec3, val velocity: Vec3, val name: String?,
-    val observerCount: Int? = null, val confidenceFlags: Int? = null
+    val observerCount: Int? = null, val confidenceFlags: Int? = null,
+    val trackingFlags: Int = 0, val targetEntityId: Long? = null, val referencePoint: Vec3? = null
 )
 
 data class Snapshot(
     val seq: Long, val tick: ULong, val mode: Int, val modeVersion: ULong,
     val air: Boolean, val fallback: Boolean, val keyframe: Boolean,
     val players: List<Entity>, val units: List<Entity>, val rockets: List<Munition>, val bombs: List<Munition>,
-    val version: Int = 2
+    val version: Int = VERSION_V4
 )
 
 private fun ByteBuffer.u8() = get().toInt() and 255
@@ -205,29 +227,52 @@ private fun ByteBuffer.u32() = int.toLong() and 0xffffffffL
 private fun ByteBuffer.vec() = Vec3(float, float, float)
 private val limits = intArrayOf(64, 768, 1024, 1024)
 
-/**
- * @param fallback 降级流（仅玩家段，SNAP flags 必须带 0x02）
- * @param version 协商得到的下游协议版本（2/3）；0 表示接受任一受支持版本（测试便利，生产必须显式传入）
- */
-internal class Decoder(private val fallback: Boolean = false, private val version: Int = 0) {
+internal fun Snapshot.sameLayout(other: Snapshot) = mode == other.mode && modeVersion == other.modeVersion &&
+    fallback == other.fallback && version == other.version && air == other.air
+
+internal fun Vec3.unitDirection() = finite && kotlin.math.abs(kotlin.math.hypot(
+    kotlin.math.hypot(x.toDouble(), y.toDouble()), z.toDouble()) - 1.0) <= 0.001
+
+/** Every nonzero occurrence participates, even a dead row or one with an invalid position. */
+internal fun targetIndex(players: List<Entity>, units: List<Entity>): Map<Long, Entity?> {
+    val index = HashMap<Long, Entity?>(players.size + units.size)
+    fun add(row: Entity) {
+        if (row.id != 0L) index[row.id] = row.takeIf { it.id !in index && it.state == 0 && it.position.finite }
+    }
+    players.forEach(::add)
+    units.forEach(::add)
+    return index
+}
+
+/** One instance per data socket or fallback subscription, after layout 2 negotiation. */
+internal class Decoder(
+    private val fallback: Boolean = false,
+    private val version: Int = VERSION_V4,
+    private val lz4: Boolean = false
+) {
     private data class Names(val rev: Long, val values: List<String>)
     private val meta = mutableMapOf<Int, Names>()
+    private val pending = mutableMapOf<Int, Names>()
 
     init {
-        require(version == 0 || version == VERSION_V2 || version == VERSION_V3)
+        require(version == VERSION_V4)
     }
 
     fun feed(packet: Packet): Snapshot? {
-        if (packet.type == META) {
-            require(packet.flags == 0) { "META 不支持压缩标志" }
-            mergeMeta(ByteBuffer.wrap(packet.payload).order(ByteOrder.LITTLE_ENDIAN))
-            return null
+        return try {
+            if (packet.type == META) {
+                require(packet.flags == 0) { "META 标志错误" }
+                mergeMeta(ByteBuffer.wrap(packet.payload).order(ByteOrder.LITTLE_ENDIAN))
+                return null
+            }
+            require(packet.type == SNAP)
+            require(packet.flags == 0 || lz4 && packet.flags == FRAME_FLAG_LZ4) { "SNAP 压缩未协商或标志错误" }
+            val payload = if (packet.flags == 0) packet.payload else decompressLz4Block(packet.payload)
+            snapshot(ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN))
+        } catch (e: Exception) {
+            pending.clear()
+            throw e
         }
-        require(packet.type == SNAP)
-        require(packet.flags and FRAME_FLAG_LZ4.inv() == 0) { "SNAP 帧标志错误" }
-        // 必须每帧按帧头 flags dynamic 决定是否解压，不能假设 v3 每帧都压缩。
-        val payload = if (packet.flags and FRAME_FLAG_LZ4 != 0) decompressLz4Block(packet.payload) else packet.payload
-        return snapshot(ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN))
     }
 
     private fun key(section: Int, slot: Int): Int {
@@ -236,30 +281,37 @@ internal class Decoder(private val fallback: Boolean = false, private val versio
     }
 
     private fun mergeMeta(b: ByteBuffer) {
+        require(b.remaining() >= 2)
         val count = b.u16()
         require(count <= limits.sum())
         val changes = mutableMapOf<Int, Names>()
         repeat(count) {
+            require(b.remaining() >= 8)
             val section = b.u8()
             val k = key(section, b.u16())
             val revision = b.u32()
             val n = b.u8()
             require(n == if (section < 2) 3 else 1)
-            val names = List(n) { String(ByteArray(b.u8()).also { b.get(it) }, Charsets.UTF_8) }
+            val names = List(n) {
+                require(b.hasRemaining())
+                val size = b.u8()
+                require(b.remaining() >= size)
+                ByteArray(size).also { b.get(it) }.decodeToString(throwOnInvalidSequence = true)
+            }
             changes[k] = Names(revision, names)
         }
         require(!b.hasRemaining())
-        meta.putAll(changes)
+        pending.putAll(changes)
     }
 
     private fun snapshot(b: ByteBuffer): Snapshot {
         require(b.remaining() >= 33 && b.u16() == 0x5744)
-        val snapshotVersion = b.u8()
-        if ((snapshotVersion != VERSION_V2 && snapshotVersion != VERSION_V3) ||
-            (version != 0 && snapshotVersion != version)) throw Refused(1)
+        val v = b.u8()
+        require(v == version) { "快照与协商版本不符" }
         val flags = b.u8()
         val air = flags and 4 != 0
-        require((flags and 2 != 0) == fallback)
+        val keyframe = flags and 1 != 0
+        require(flags and 7 == flags && (flags and 2 != 0) == fallback)
         val seq = b.u32()
         val tick = b.long.toULong()
         val mode = b.u8()
@@ -267,51 +319,98 @@ internal class Decoder(private val fallback: Boolean = false, private val versio
         val counts = IntArray(4) { b.u16() }
         require(counts.indices.all { counts[it] <= limits[it] })
         require(!fallback || counts.sum() == counts[0])
-        val v3 = snapshotVersion == VERSION_V3
-        val entityBytes = (if (air) 45 else 33) + (if (v3) 2 else 0)
-        val ammoBytes = 34 + (if (v3) 2 else 0)
-        val size = (counts[0] + counts[1]) * entityBytes + (counts[2] + counts[3]) * ammoBytes
-        require(b.remaining() == size)
+        // 固定行含两个观测字节。方向、目标和 Q 按各行标志追加，火箭始终有跟踪位。
+        val entityBytes = if (air) 46 else 34
+        val ammoBytes = 36
+        val minimum = (counts[0] + counts[1]) * entityBytes +
+            counts[2] * (ammoBytes + 1) + counts[3] * ammoBytes
+        require(b.remaining() >= minimum)
+
+        // A keyframe replaces the room. Its own META was received before it.
+        val replacement = if (keyframe && !fallback) mutableMapOf<Int, Names>() else null
+        fun names(section: Int, slot: Int, rev: Long): List<String>? {
+            val k = key(section, slot)
+            val entry = pending[k] ?: if (replacement == null) meta[k] else null
+            if (entry == null || entry.rev != rev) return null
+            replacement?.put(k, entry)
+            return entry.values
+        }
 
         fun entities(section: Int) = buildList {
+            val seen = BooleanArray(limits[section])
             repeat(counts[section]) {
+                require(b.remaining() >= entityBytes)
                 val slot = b.u16()
+                require(slot < seen.size && !seen[slot])
+                seen[slot] = true
                 val id = b.u32()
                 val rev = b.u32()
-                val names = meta[key(section, slot)]?.takeIf { it.rev == rev }?.values
-                val enemy = b.u8() != 0
+                val fields = names(section, slot, rev)
+                val enemy = b.u8().also { require(it <= 1) } == 1
                 val state = b.u8()
-                val reload = b.u8()
+                // val reload = b.u8()  // 布局 2 停用，state 后紧跟 protect。
                 val protect = b.u8()
                 val valid = b.u8()
+                val allowed = if (!fallback && !air && section == 0) 0x37 else 0x17
+                require(valid and allowed == valid)
                 val time = b.float
                 val pos = b.vec()
                 val yaw = b.u16()
                 val velocity = if (air) b.vec() else null
-                val observer = if (v3) b.u8() else null
-                val confidence = if (v3) b.u8() else null
-                if (pos.finite) add(Entity(slot, id, rev, enemy, state, valid, pos,
-                    yaw.takeIf { valid and 4 != 0 }, velocity?.takeIf { valid and 1 != 0 && it.finite },
-                    reload.takeIf { valid and 8 != 0 }, protect.takeIf { valid and 16 != 0 },
-                    time.takeIf { valid and 2 != 0 && it.isFinite() },
-                    names?.get(0), names?.get(1), names?.get(2), observer, confidence))
+                val observer = b.u8()
+                val confidence = b.u8()
+                val direction = if (valid and 32 != 0) {
+                    require(b.remaining() >= 12)
+                    b.vec().takeIf { enemy && state == 0 && id != 0L && pos.finite && it.unitDirection() }
+                } else null
+                add(Entity(slot, id, rev, enemy, state, valid, pos,
+                    yaw = yaw.takeIf { valid and 4 != 0 },
+                    velocity = velocity?.takeIf { valid and 1 != 0 && it.finite },
+                    // reload = reload.takeIf { valid and 8 != 0 },  // 布局 2 禁用 0x08。
+                    protect = protect.takeIf { valid and 0x10 != 0 },
+                    superTime = time.takeIf { valid and 2 != 0 && it.isFinite() },
+                    name = fields?.get(0), vehicle = fields?.get(1), type = fields?.get(2),
+                    observerCount = observer, confidenceFlags = confidence, gunDirection = direction))
             }
         }
+        val players = entities(0)
+        val units = entities(1)
+        val targets = if (counts[2] > 0) targetIndex(players, units) else emptyMap()
         fun ammo(section: Int) = buildList {
+            val seen = BooleanArray(limits[section])
+            val rocket = section == 2
             repeat(counts[section]) {
+                require(b.remaining() >= ammoBytes + if (rocket) 1 else 0)
                 val slot = b.u16()
+                require(slot < seen.size && !seen[slot])
+                seen[slot] = true
                 val id = b.u32()
                 val rev = b.u32()
-                val name = meta[key(section, slot)]?.takeIf { it.rev == rev }?.values?.first()
+                val name = names(section, slot, rev)?.first()
                 val pos = b.vec()
                 val velocity = b.vec()
-                val observer = if (v3) b.u8() else null
-                val confidence = if (v3) b.u8() else null
-                if (pos.finite && velocity.finite) add(Munition(slot, id, rev, pos, velocity, name,
-                    observer, confidence))
+                val observer = b.u8()
+                val confidence = b.u8()
+                val tracking = if (rocket) b.u8() else 0
+                require(tracking <= 6 && tracking and 3 != 3)
+                val target = if (tracking and 3 != 0) {
+                    require(b.remaining() >= 4)
+                    b.u32().takeIf { id != 0L && targets[it] != null }
+                } else null
+                val q = if (tracking and 4 != 0) {
+                    require(b.remaining() >= 12)
+                    b.vec().takeIf { it.finite }
+                } else null
+                if (pos.finite)
+                    add(Munition(slot, id, rev, pos, velocity, name, observer, confidence, tracking, target, q))
             }
         }
-        return Snapshot(seq, tick, mode, modeVersion, air, fallback, flags and 1 != 0,
-            entities(0), entities(1), ammo(2), ammo(3), snapshotVersion)
+        val frame = Snapshot(seq, tick, mode, modeVersion, air, fallback, keyframe,
+            players, units, ammo(2), ammo(3), v)
+        require(!b.hasRemaining())
+        if (replacement != null) meta.clear()
+        meta.putAll(replacement ?: pending)
+        pending.clear()
+        return frame
     }
 }

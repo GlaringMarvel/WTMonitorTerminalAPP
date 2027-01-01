@@ -29,17 +29,19 @@ class P5RenderingTest {
     private val target = MapMarker(center, MarkerKind.PLAYER, MarkerSide.ENEMY, link = true,
         vehicle = VehicleGlyph.FIGHTER)
     private val row = Entity(1, 1, 1, true, 0, 0, Vec3(500f, 150f, 500f), 0, Vec3(-500f, 0f, 0f),
-        8, 1, 2f, "Pilot", "Vehicle-123", "exp_fighter")
+        protect = 1, superTime = 2f, name = "Pilot", vehicle = "Vehicle-123", type = "exp_fighter")
     private val ammo = Munition(1, 1, 1, row.position, row.velocity!!, "Munition")
 
     private fun render(markers: List<MapMarker>, density: Float = 1f, effects: LinkEffects = LinkEffects(),
                        air: Boolean = false, quick: Boolean = false, circle: Offset? = null,
-                       radius: Float = 30f, now: Long = 0L, camera: Camera = Camera(), size: Int = 256): Bitmap {
+                       radius: Float = 30f, now: Long = 0L, camera: Camera = Camera(), size: Int = 256,
+                       threats: ThreatScene? = null, until: Long = Long.MAX_VALUE): Bitmap {
         val image = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val view = MapViewport(size, size, size, size, camera)
         CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(image.asImageBitmap()),
             Size(size.toFloat(), size.toFloat())) {
-            symbols.draw(this, markers, now, effects, air, view, quick, circle, radius) {
+            symbols.draw(this, markers, now, effects, air, view, quick, circle, radius, threats = threats,
+                world = WorldBounds(0.0, 0.0, 1000.0, 1000.0), linkUntil = until) {
                 Offset(view.x(it.u).toFloat(), view.y(it.v).toFloat())
             }
         }
@@ -72,7 +74,7 @@ class P5RenderingTest {
 
     @Test fun circleUsesInterpolatedScreenPositionAndEmptyGroupSuppressesLegacyLabel() {
         val fields = FieldGroups(setOf(PlayerField.PLAYER), setOf(PlayerField.VEHICLE), emptySet())
-        val marker = target.copy(label = "old label", info = playerInfo(row, null, true, fields, null, 0))
+        val marker = target.copy(label = "old label", info = playerInfo(row, null, true, fields))
         val normal = render(listOf(marker))
         val quick = render(listOf(marker), quick = true)
         val plain = render(listOf(target))
@@ -104,14 +106,13 @@ class P5RenderingTest {
         }
     }
 
-    @Test fun shieldTimeHeadingAndInterpolatedBarReachTheBitmapOnlyInTheirGroup() {
-        val quick = setOf(PlayerField.HEADING, PlayerField.PROTECTION, PlayerField.RELOAD)
+    @Test fun shieldTimeAndHeadingRemainVisibleWithoutGreenBarOrInterpolation() {
+        val quick = setOf(PlayerField.HEADING, PlayerField.PROTECTION)
         val groups = FieldGroups(emptySet(), quick, emptySet())
-        val old = playerInfo(row.copy(reload = 8), null, true, groups, null, 0)
-        val info = playerInfo(row.copy(reload = 32), null, true, groups, old, 100)
+        val info = playerInfo(row, null, true, groups)
         val marker = listOf(target.copy(info = info))
         assertTrue(render(listOf(target)).sameAs(render(marker)))
-        val noTime = playerInfo(row.copy(reload = 32, superTime = null), null, true, groups, old, 100)
+        val noTime = playerInfo(row.copy(superTime = null), null, true, groups)
         val withoutTime = render(listOf(target.copy(info = noTime)), quick = true, now = 100)
         fun hasInk(image: Bitmap, xs: IntRange, ys: IntRange, color: Int) =
             ys.any { y -> xs.any { x -> image.getPixel(x, y) == color } }
@@ -123,9 +124,11 @@ class P5RenderingTest {
         // Shield and remaining protection time share a colour; check them independently.
         assertTrue(hasInk(withoutTime, 113..142, 112..145, gold))
         assertFalse(hasGoldText(withoutTime))
-        for ((time, width) in listOf(100L to 12, 175L to 24, 250L to 36, 1000L to 36)) {
+        val initial = render(marker, quick = true)
+        for (time in listOf(100L, 175L, 250L, 1000L)) {
             val image = render(marker, quick = true, now = time)
-            assertEquals(width, (0..255).count { image.getPixel(it, 149) == 0xFF4ADE80.toInt() })
+            assertTrue(initial.sameAs(image))
+            assertFalse(hasInk(image, 0..255, 0..255, 0xFF4ADE80.toInt()))
             assertTrue(hasInk(image, 113..142, 112..145, gold))
             assertTrue(hasInk(image, 142..145, 126..129, 0xFFF2FBFF.toInt()))
             assertTrue(hasGoldText(image))
@@ -151,11 +154,88 @@ class P5RenderingTest {
         val blocks = markers.mapNotNull { it.info?.select(true, false) }
         assertTrue(blocks.all { it.lines.size == 5 && it.lines.last().startsWith("C:") && it.lines.last().endsWith("Km/h") })
         assertEquals(831, blocks.count { it.heading == 90f && it.shield && it.protectionTime == "2.0s" &&
-            it.reloadAt(0) == .5f && it.lines[3] == "H:150m · V:1800Km/h" })
+            it.lines[3] == "H:150m · V:1800Km/h" })
         assertEquals(2048, blocks.count { it.lines[0] == "Munition" && it.lines[2] == "H:150m" && it.lines[3] == "1.5M" })
         val moved = render(markers, quick = true, size = 960, camera = Camera(.65, .35, 3.0))
         assertFalse(initial.sameAs(moved))
         assertTrue(initial.sameAs(render(markers, quick = true, size = 960)))
         assertFalse(initial.sameAs(render(tracks.tick(3100), quick = true, size = 960)))
+    }
+
+    @Test fun vehicleCaptionsStayAboveTheIconWithCrowdingAndDirectionPointers() {
+        val scene = ThreatScene(null, Uv(.2, .5), AimWarning(enabled = true), MissileWarning())
+        val enemy = row.copy(flags = 36, gunDirection = Vec3(0f, 0f, 1f))
+        val fields = FieldGroups(setOf(PlayerField.VEHICLE),
+            setOf(PlayerField.VEHICLE, PlayerField.HEADING, PlayerField.GUN_HEADING), emptySet())
+        val marker = target.copy(vehicle = VehicleGlyph.TANK, info = playerInfo(enemy, null, false, fields))
+        fun captionRows(image: Bitmap) = (0 until image.height).filter { y ->
+            // Antialiased white lettering over the black outline can be entirely gray at 1x.
+            (0 until image.width).any { x ->
+                val c = image.getPixel(x, y)
+                Color.red(c) > 100 && Color.red(c) == Color.green(c) && Color.green(c) == Color.blue(c)
+            }
+        }
+        val fixed = captionRows(render(listOf(marker)))
+        assertTrue(fixed.isNotEmpty())
+        assertTrue(fixed.last() in 114..121)
+        val neighbor = marker.copy(kind = MarkerKind.UNIT, point = Uv(.56, .5))
+        val crowded = listOf(neighbor, marker.copy(aimAlpha = .9f))
+        assertEquals(fixed, captionRows(render(crowded, quick = true, threats = scene)))
+        assertEquals(fixed, captionRows(render(crowded.reversed(), effects = LinkEffects(groundSize = 48),
+            quick = true, threats = scene)))
+        assertTrue(captionRows(render(listOf(marker.copy(point = Uv(.5, .01))), threats = scene)).isEmpty())
+    }
+
+    @Test fun overlappingAmmunitionStillUsesBothSidesOfTheIconForText() {
+        val scene = ThreatScene(null, Uv(.2, .5), AimWarning(), MissileWarning(enabled = true))
+        val info = ammoInfo(ammo, null, false, AmmoOptions(speedOn = false))
+        val marker = MapMarker(center, MarkerKind.ROCKET, MarkerSide.AMMO, link = true, info = info)
+        val single = render(listOf(marker), threats = scene)
+        val pair = render(listOf(marker, marker.copy(kind = MarkerKind.BOMB)), threats = scene)
+        fun hasLabel(image: Bitmap, rows: IntRange) = rows.any { y ->
+            (85..171).any { x -> Color.alpha(image.getPixel(x, y)) != 0 }
+        }
+        assertTrue(hasLabel(single, 70..112))
+        assertFalse(hasLabel(single, 144..186))
+        assertTrue(hasLabel(pair, 70..112))
+        assertTrue(hasLabel(pair, 144..186))
+    }
+
+    @Test fun gunUsesTheSelectedFieldGroupAndTheWorldProjection() {
+        val plain = target.copy(vehicle = VehicleGlyph.TANK)
+        val gun = row.copy(flags = 32, gunDirection = Vec3(1f, 0f, 0f), yaw = null)
+        val fields = FieldGroups(setOf(PlayerField.GUN_HEADING), emptySet(), emptySet())
+        val annotated = listOf(plain.copy(info = playerInfo(gun, null, false, fields)))
+        val base = render(listOf(plain))
+        assertFalse(render(annotated).sameAs(base))
+        assertTrue(render(annotated, quick = true).sameAs(base))
+        assertTrue(render(annotated, circle = Offset(128f, 128f)).sameAs(base))
+        assertTrue(render(annotated, now = 3000, until = 3000).sameAs(render(emptyList())))
+        val view = MapViewport(600, 400, 600, 300, Camera())
+        val world = WorldBounds(0.0, 0.0, 100.0, 100.0)
+        assertEquals(63.435f, view.gunAngle(Vec3(.7071f, 0f, .7071f), world)!!, .001f)
+        assertNull(view.gunAngle(Vec3(0f, 1f, 0f), world))
+        val arrow = view.incomingArrow(Uv(.2, .5), Uv(.2, -.5), 12.0)!!
+        assertEquals(120.0, arrow.x, .001)
+        assertEquals(62.0, arrow.y, .001)
+        assertNull(view.incomingArrow(Uv(-.1, .5), Uv(.2, -.5), 12.0))
+    }
+
+    @Test fun strongMissileReticleLineAndOffMapArrowRemainIndependent() {
+        val scene = ThreatScene(null, Uv(.2, .5), AimWarning(), MissileWarning(enabled = true))
+        val missile = MapMarker(Uv(.8, .5), MarkerKind.ROCKET, MarkerSide.AMMO, link = true,
+            missile = RocketThreat(ThreatLevel.CONFIRMED, 0xff4040, ThreatStroke.SOLID, 150.0, null))
+        val normal = render(listOf(missile), threats = scene)
+        val noLines = scene.copy(missile = scene.missile.copy(lines = false))
+        val reticle = render(listOf(missile), threats = noLines)
+        assertNotEquals(0, Color.alpha(normal.getPixel(128, 128)))
+        assertEquals(0, Color.alpha(normal.getPixel(60, 128)))
+        assertEquals(0, Color.alpha(reticle.getPixel(128, 128)))
+        assertFalse(reticle.sameAs(render(listOf(missile))))
+        val outside = listOf(missile.copy(point = Uv(1.5, .5)))
+        val empty = render(emptyList())
+        assertFalse(render(outside, threats = noLines).sameAs(empty))
+        assertTrue(render(outside, threats = noLines.copy(missile = noLines.missile.copy(edge = false))).sameAs(empty))
+        assertTrue(render(outside, threats = scene, now = 3000, until = 3000).sameAs(empty))
     }
 }

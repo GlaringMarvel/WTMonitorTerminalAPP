@@ -87,14 +87,17 @@ class ReleaseExampleTest {
         val preview = prepareConfig(text, Preferences())
         assertEquals(ConfigKind.FULL, preview.kind)
         assertEquals(2, preview.sourceVersion)
-        assertEquals(Preferences(), preview.next)
+        val defaults = Preferences()
+        val oldFields = defaults.info.players.let { it.copy(quick = it.quick - PlayerField.GUN_HEADING,
+            circle = it.circle - PlayerField.GUN_HEADING) }
+        assertEquals(defaults.copy(info = defaults.info.copy(players = oldFields)), preview.next)
         assertEquals("", preview.next.gameHost)
         assertNull(preview.next.link)
         assertEquals("", preview.next.nickname)
         assertTrue(preview.next.squad.isEmpty())
 
         // Normalize numeric spellings like 1.0 and 1, then compare without object key order.
-        val generated = exportConfig(Preferences(), ConfigKind.FULL)
+        val generated = preview.next.legacyJson(2)
         assertEquals(parseConfigRoot(generated), parseConfigRoot(json.toString()))
     }
 }

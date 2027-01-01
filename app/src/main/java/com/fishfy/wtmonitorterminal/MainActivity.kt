@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
             val requestLan = { permission.launch(LAN_PERMISSION) }
             LaunchedEffect(prefs) {
                 terminal.configure(prefs)
-                if (!asked && !terminal.hasPermission() && (prefs.gameHost.isNotEmpty() || prefs.link != null)) {
+                if (!asked && !terminal.hasPermission() && (prefs.gameHost.isNotEmpty() || prefs.hasLink)) {
                     asked = true
                     requestLan()
                 }

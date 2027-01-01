@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.core.graphics.withScale
+import androidx.core.graphics.withRotation
 import com.fishfy.wtmonitorterminal.domain.*
 import com.fishfy.wtmonitorterminal.data.link.monotonic
 import com.fishfy.wtmonitorterminal.settings.AmmoOptions
@@ -55,7 +56,9 @@ internal class MapSymbols {
     private val clip = Rect()
     private val captureBounds = Rect()
     private val font = Paint.FontMetrics()
-    private val guide = Path()
+    private val warningLayout = WarningLayout()
+    private val warnings = WarningPainter()
+    private val gunTip = path("M0 -14 L3.5 -7 L-3.5 -7 Z")
     private var textSize = 0f
     private var textDensity = 0f
 
@@ -63,6 +66,7 @@ internal class MapSymbols {
     private class Overlay {
         var center = Offset.Zero
         var extent = 0f
+        var vehicle = false
         var block: InfoBlock? = null
     }
     private val overlays = ArrayList<Overlay>()
@@ -172,7 +176,8 @@ internal class MapSymbols {
              effects: LinkEffects = LinkEffects(), airMap: Boolean = false, viewport: MapViewport? = null,
              quick: Boolean = false, circleCenter: Offset? = null, circleRadius: Float = 0f,
              rocketSize: Int = AmmoOptions.DEFAULT_ICON_SIZE, bombSize: Int = AmmoOptions.DEFAULT_ICON_SIZE,
-             sample: FollowSample? = null, project: (Uv) -> Offset): Unit = with(scope) {
+             sample: FollowSample? = null, threats: ThreatScene? = null, world: WorldBounds? = null,
+             linkUntil: Long = Long.MAX_VALUE, controls: Boolean = false, project: (Uv) -> Offset): Unit = with(scope) {
         val canvas = drawContext.canvas.nativeCanvas
         if (!canvas.getClipBounds(clip) || clip.isEmpty) return@with
         val pixels = density
@@ -186,9 +191,28 @@ internal class MapSymbols {
             text.getFontMetrics(font)
         }
         overlayCount = 0
-        fun drawOne(marker: MapMarker, scale: Float = 1f) = drawMarker(canvas, marker, project, pixels,
-            if (sample != null && marker === sample.marker) sample.time else now,
-            effects, airMap, viewport, quick, circleCenter, circleRadius, scale)
+        val rocketScale = ammoScale(rocketSize)
+        val scene = threats?.takeIf { now < linkUntil }
+        if (scene != null) warningLayout.begin(clip, pixels)
+        val anchor = scene?.anchor(now, sample)
+        val target = anchor?.let(project)
+        fun drawOne(marker: MapMarker, scale: Float = 1f) {
+            if (marker.link && now >= linkUntil) return
+            drawMarker(canvas, marker, project, pixels,
+                if (sample != null && marker === sample.marker) sample.time else now,
+                effects, airMap, viewport, quick, circleCenter, circleRadius, scale, world, scene)
+        }
+        if (scene != null && target != null) for (marker in markers) {
+            if (marker.aimAlpha <= 0 && marker.missile == null) continue
+            val center = project(marker.positionAt(now))
+            val extent = warningExtent(marker, effects, rocketScale, pixels)
+            val inside = circleCenter != null && circleRadius > 0f &&
+                (center - circleCenter).getDistanceSquared() <= circleRadius * circleRadius
+            val block = marker.info?.select(quick, inside)
+            val angle = if (viewport != null && world != null) block?.gun?.let { viewport.gunAngle(it, world) } else null
+            val outer = decoration(marker, scene, block, angle) * pixels
+            warnings.line(canvas, clip, center, target, extent + outer, pixels, marker, scene)
+        }
         var hasSelf = false
         for (marker in markers) {
             if (marker.kind == MarkerKind.SELF) {
@@ -200,18 +224,72 @@ internal class MapSymbols {
         }
         // 本人在普通载具之上，弹药在最上层。
         if (hasSelf) for (marker in markers) if (marker.kind == MarkerKind.SELF) drawOne(marker)
-        val rocketScale = ammoScale(rocketSize)
         val bombScale = ammoScale(bombSize)
         for (marker in markers) when (marker.kind) {
             MarkerKind.ROCKET -> drawOne(marker, rocketScale)
             MarkerKind.BOMB -> drawOne(marker, bombScale)
             else -> Unit
         }
+        if (scene != null && anchor != null) for (marker in markers) {
+            val threat = marker.missile
+            if (marker.aimAlpha <= 0 && threat?.strong != true) continue
+            val point = marker.positionAt(now)
+            val center = project(point)
+            val color = (threat?.color ?: 0) or -0x1000000
+            if (threat != null && scene.missile.edge && viewport != null) {
+                val arrow = viewport.incomingArrow(anchor, point, 12.0 * pixels, controls)
+                if (arrow != null) {
+                    drawEdge(canvas, warningLayout.edge(arrow, pixels, controls, size.width), pixels, color)
+                    continue
+                }
+            }
+            if (!point.inside || center.x < clip.left || center.x > clip.right ||
+                center.y < clip.top || center.y > clip.bottom) continue
+            val extent = warningExtent(marker, effects, rocketScale, pixels)
+            if (threat != null && scene.missile.reticle) warnings.reticle(canvas, center, extent, color, pixels)
+            if (marker.aimAlpha > 0 && scene.aim.ring) warnings.ring(canvas, center,
+                extent + (if (marker.marked) 11f else 4f) * pixels, pixels, marker.aimAlpha, now, scene.aim.frequency)
+        }
         for (i in 0 until overlayCount) {
             val hit = overlays[i]
-            drawInfo(canvas, hit.center, hit.extent, requireNotNull(hit.block), pixels, now)
+            drawInfo(canvas, hit, pixels, scene != null)
             hit.block = null
         }
+    }
+
+    private fun vehicleScale(glyph: VehicleGlyph, symbol: Symbol, effects: LinkEffects): Float {
+        val size = when (glyph) {
+            VehicleGlyph.FIGHTER, VehicleGlyph.ASSAULT, VehicleGlyph.BOMBER,
+            VehicleGlyph.HELICOPTER, VehicleGlyph.DRONE -> effects.airSize
+            else -> effects.groundSize
+        }
+        return size.coerceIn(VEHICLE_SIZE_RANGE) / symbol.span
+    }
+
+    private fun warningExtent(marker: MapMarker, effects: LinkEffects, scale: Float, pixels: Float): Float {
+        if (marker.kind == MarkerKind.ROCKET) return rocket.extent * scale * pixels
+        val vehicle = marker.vehicle ?: return diamond.extent * pixels
+        val symbol = vehicles.getValue(vehicle)
+        return symbol.extent * vehicleScale(vehicle, symbol, effects) * pixels
+    }
+
+    private fun decoration(marker: MapMarker, scene: ThreatScene?, block: InfoBlock?, gunAngle: Float?): Float =
+        maxOf(if (gunAngle != null) 15f else if (block?.heading != null) 9f else if (block?.shield == true) 5f else 0f,
+            if (marker.aimAlpha > 0 && scene?.aim?.ring == true) (if (marker.marked) 12f else 5f) else 0f,
+            if (marker.marked || marker.missile?.strong == true && scene?.missile?.reticle == true) 9f else 0f)
+
+    private fun drawEdge(canvas: Canvas, arrow: EdgeArrow, pixels: Float, color: Int) {
+        val saved = canvas.save()
+        try {
+            canvas.translate(arrow.x.toFloat(), arrow.y.toFloat())
+            canvas.rotate(arrow.angle)
+            canvas.scale(pixels, pixels)
+            fill.color = color
+            outline.alpha = 238
+            outline.strokeWidth = 2.5f
+            canvas.drawPath(triangle.fill!!, outline)
+            canvas.drawPath(triangle.fill, fill)
+        } finally { canvas.restoreToCount(saved) }
     }
 
     private fun markerColor(side: MarkerSide) = when (side) {
@@ -224,7 +302,8 @@ internal class MapSymbols {
 
     private fun drawMarker(canvas: Canvas, marker: MapMarker, project: (Uv) -> Offset, pixels: Float,
                            now: Long, effects: LinkEffects, airMap: Boolean, viewport: MapViewport?,
-                           quick: Boolean, circleCenter: Offset?, circleRadius: Float, scale: Float) {
+                           quick: Boolean, circleCenter: Offset?, circleRadius: Float, scale: Float,
+                           world: WorldBounds?, scene: ThreatScene?) {
         val point = marker.positionAt(now)
         val center = project(point)
         if (!center.x.isFinite() || !center.y.isFinite()) return
@@ -242,17 +321,7 @@ internal class MapSymbols {
             return
         }
         if (marker.edge) viewport?.edgeArrow(point, 12.0 * pixels)?.let { arrow ->
-            val saved = canvas.save()
-            try {
-                canvas.translate(arrow.x.toFloat(), arrow.y.toFloat())
-                canvas.rotate(arrow.angle)
-                canvas.scale(pixels, pixels)
-                fill.color = color
-                outline.alpha = 238
-                outline.strokeWidth = 2.5f
-                canvas.drawPath(triangle.fill!!, outline)
-                canvas.drawPath(triangle.fill, fill)
-            } finally { canvas.restoreToCount(saved) }
+            drawEdge(canvas, arrow, pixels, color)
             return
         }
         if (!point.inside) return
@@ -282,14 +351,8 @@ internal class MapSymbols {
             MarkerKind.PILLBOX -> pillbox
             else -> dot
         }
-        val symbolScale = if (marker.link && marker.vehicle != null) {
-            val size = when (marker.vehicle) {
-                VehicleGlyph.FIGHTER, VehicleGlyph.ASSAULT, VehicleGlyph.BOMBER,
-                VehicleGlyph.HELICOPTER, VehicleGlyph.DRONE -> effects.airSize
-                else -> effects.groundSize
-            }
-            size.coerceIn(VEHICLE_SIZE_RANGE) / symbol.span
-        } else scale
+        val symbolScale = if (marker.link && marker.vehicle != null)
+            vehicleScale(marker.vehicle, symbol, effects) else scale
         val extent = symbol.extent * symbolScale * pixels
         if (center.x + extent < clip.left || center.x - extent > clip.right ||
             center.y + extent < clip.top || center.y - extent > clip.bottom) return
@@ -298,13 +361,18 @@ internal class MapSymbols {
             val inside = circleCenter != null && circleRadius > 0f &&
                 (center - circleCenter).getDistanceSquared() <= circleRadius * circleRadius
             val block = marker.info.select(quick, inside)
-            if (block.heading != null || block.shield) drawIndicators(canvas, center, extent, block, pixels)
+            val angle = if (viewport != null && world != null) block.gun?.let { viewport.gunAngle(it, world) } else null
+            if (block.heading != null || block.shield || angle != null)
+                drawIndicators(canvas, center, extent, block, pixels, angle)
             if (overlayCount == overlays.size) overlays.add(Overlay())
             val hit = overlays[overlayCount++]
             hit.center = center
-            hit.extent = extent
+            hit.vehicle = marker.kind == MarkerKind.PLAYER || marker.kind == MarkerKind.UNIT
+            hit.extent = extent + if (angle != null || marker.missile != null || marker.aimAlpha > 0)
+                decoration(marker, scene, block, angle) * pixels else 0f
             hit.block = block
-        }
+            if (scene != null) warningLayout.reserve(center, hit.extent)
+        } else if (scene != null && marker.link) warningLayout.reserve(center, extent)
         val save = canvas.save()
         try {
             canvas.translate(center.x, center.y)
@@ -367,22 +435,12 @@ internal class MapSymbols {
             canvas.drawLine(center.x + dx * radius, center.y + dy * radius,
                 center.x + dx * (radius + 6 * pixels), center.y + dy * (radius + 6 * pixels), ink)
         }
-        if (marker.marked) {
-            ink.color = 0xFFFFC83D.toInt()
-            ink.strokeWidth = 1.7f * pixels
-            val r = extent + 4 * pixels
-            canvas.drawCircle(center.x, center.y, r, ink)
-            guide.reset()
-            guide.moveTo(center.x - r - 4 * pixels, center.y); guide.lineTo(center.x - r + 3 * pixels, center.y)
-            guide.moveTo(center.x + r - 3 * pixels, center.y); guide.lineTo(center.x + r + 4 * pixels, center.y)
-            guide.moveTo(center.x, center.y - r - 4 * pixels); guide.lineTo(center.x, center.y - r + 3 * pixels)
-            guide.moveTo(center.x, center.y + r - 3 * pixels); guide.lineTo(center.x, center.y + r + 4 * pixels)
-            canvas.drawPath(guide, ink)
-        }
+        if (marker.marked) warnings.reticle(canvas, center, extent, 0xFFFFC83D.toInt(), pixels)
         if (!marker.ghost && marker.info == null) drawLabel(canvas, marker, center, extent, pixels)
     }
 
-    private fun drawIndicators(canvas: Canvas, center: Offset, extent: Float, block: InfoBlock, pixels: Float) {
+    private fun drawIndicators(canvas: Canvas, center: Offset, extent: Float, block: InfoBlock, pixels: Float,
+                               gunAngle: Float?) {
         val saved = canvas.save()
         try {
             canvas.translate(center.x, center.y)
@@ -397,6 +455,13 @@ internal class MapSymbols {
                     drawPath(shield, ink)
                 }
             }
+            if (gunAngle != null) canvas.withRotation(gunAngle) {
+                canvas.translate(0f, -extent / pixels)
+                fill.color = 0xFF42E8FF.toInt()
+                outline.strokeWidth = 2f
+                canvas.drawPath(gunTip, outline)
+                canvas.drawPath(gunTip, fill)
+            }
             block.heading?.let { angle ->
                 canvas.rotate(angle)
                 canvas.translate(0f, -extent / pixels)
@@ -408,19 +473,32 @@ internal class MapSymbols {
         } finally { canvas.restoreToCount(saved) }
     }
 
-    private fun drawInfo(canvas: Canvas, center: Offset, extent: Float, block: InfoBlock, pixels: Float, now: Long) {
+    private fun drawInfo(canvas: Canvas, hit: Overlay, pixels: Float, avoidOverlap: Boolean) {
+        val center = hit.center
+        val block = requireNotNull(hit.block)
         val spacing = font.descent - font.ascent + pixels
-        val gap = extent + 3f * pixels
-        val reload = block.reloadAt(now)
-        val barTop = maxOf(20f * pixels, gap)
-        val gapBelow = if (reload != null) barTop + 5f * pixels else gap
-        // 上方放不下整组时移至下方，给装填条留出空间；不按字数或行数删字段。
+        val gap = hit.extent + 3f * pixels
+        // 布局 2 停用装填条，保护时间仍使用 gap。
+        // val reload = block.reloadAt(now)
+        // val barTop = maxOf(20f * pixels, gap)
         val height = spacing * block.lines.size
-        var y = if (center.y - gap - height < clip.top && center.y + gapBelow + height <= clip.bottom)
-            center.y + gapBelow - font.ascent else center.y - gap - height - font.ascent
+        val top = if (hit.vehicle) {
+            // 与 PC 一致，整组底边锚定在中心上方 6 dp，允许覆盖方向指针和相邻上标。
+            center.y - 6f * pixels - height
+        } else {
+            val above = center.y - gap - height
+            val below = center.y + gap
+            val preferred = if (above < clip.top && below + height <= clip.bottom) below else above
+            if (avoidOverlap && block.lines.isNotEmpty()) {
+                val width = block.lines.maxOf { text.measureText(it) } + textOutline.strokeWidth
+                warningLayout.labelTop(center, width, height, above - 3 * pixels, below + 3 * pixels, preferred)
+            } else preferred
+        }
+        var y = top - font.ascent
         for (line in block.lines) {
             val width = text.measureText(line)
-            val x = (center.x - width / 2f).coerceIn(clip.left.toFloat(), maxOf(clip.left.toFloat(), clip.right - width))
+            val left = center.x - width / 2f
+            val x = if (hit.vehicle) left else left.coerceIn(clip.left.toFloat(), maxOf(clip.left.toFloat(), clip.right - width))
             canvas.drawText(line, x, y, textOutline)
             canvas.drawText(line, x, y, text)
             y += spacing
@@ -435,12 +513,14 @@ internal class MapSymbols {
             canvas.drawText(value, x, baseline, text)
             text.color = Color.WHITE
         }
+        /* 布局 2 停用装填条。
         reload?.let { fraction ->
             val half = 12f * fraction * pixels
             val top = center.y + barTop
             fill.color = 0xFF4ADE80.toInt()
             canvas.drawRoundRect(center.x - half, top, center.x + half, top + 3f * pixels, pixels, pixels, fill)
         }
+        */
     }
 
     private fun drawLabel(canvas: Canvas, marker: MapMarker, center: Offset, extent: Float, pixels: Float) {

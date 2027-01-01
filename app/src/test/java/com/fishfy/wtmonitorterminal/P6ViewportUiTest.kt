@@ -127,7 +127,7 @@ class P6ViewportUiTest {
             val expanded = canvas()
             assertEquals(window.height.toFloat(), expanded.height, 1f)
             assertTrue(expanded.width >= window.width / 2f)
-            reach("数据已过期 · 保留末帧")
+            reach("数据已过期，等待新帧")
             val button = reach("快捷信息").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             assertTrue(button.fetchSemanticsNode().boundsInRoot.left >= expanded.right)
             reach("地图库").performClick()

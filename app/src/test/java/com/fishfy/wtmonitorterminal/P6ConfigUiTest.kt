@@ -12,6 +12,8 @@ import com.fishfy.wtmonitorterminal.ui.ConfigPage
 import com.fishfy.wtmonitorterminal.ui.ConfigurationMemory
 import com.fishfy.wtmonitorterminal.ui.TerminalTheme
 import com.fishfy.wtmonitorterminal.ui.configurationDocumentError
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -68,6 +70,27 @@ class P6ConfigUiTest {
     }
     private fun portableConnection() = exportConfig(Preferences(gameHost = "game.example",
         link = LinkConfig("relay.example", 1000, fixtureKey, false, null)), ConfigKind.CONNECTION, includeGameHost = true)
+
+    @Test fun legacyReloadOnlyGroupStaysIconOnlyAfterImportAndLocalSave() {
+        openConfig()
+        val before = saved()
+        val root = JSONObject(exportConfig(before, ConfigKind.FULL))
+        val players = root.getJSONObject("info").getJSONObject("players")
+        players.put("quick", JSONArray(listOf("RELOAD", "UNKNOWN")))
+        edit(root.toString())
+        preview()
+        ui.onNodeWithText("显示字段包含不支持的枚举值", substring = true).performScrollTo().assertIsDisplayed()
+        assertEquals(before, saved())
+        players.put("quick", JSONArray(listOf("RELOAD")))
+        ui.onNodeWithTag("configuration-text").performScrollTo().performTextReplacement(root.toString())
+        preview()
+        assertPreview()
+        assertEquals(before, saved())
+        click("应用配置")
+        val expected = before.copy(info = before.info.copy(players = before.info.players.copy(quick = emptySet())))
+        assertEquals(expected, saved())
+        assertFalse(exportConfig(saved(), ConfigKind.FULL).contains("RELOAD"))
+    }
 
     @Test fun malformedEditorDoesNotSaveAndSummaryOnlyAppliesAfterConfirmation() {
         openConfig()
@@ -345,5 +368,48 @@ class P6ConfigUiTest {
         assertNull(saved().link)
         ui.onNodeWithContentDescription("返回").performClick()
         assertEquals("", memory().connection.key)
+    }
+
+    @Test fun independentDraftsSaveAndExportJustTheSelectedProfile() {
+        val terminal = model()
+        val original = LinkConfig("hub.invalid", 1000, fixtureKey, false, null)
+        val directKey = "bc".repeat(16)
+        ui.runOnIdle { assertTrue(terminal.settings.change { it.copy(link = original) }) }
+        ui.onNodeWithText("数据链").performClick()
+        click("FRP 直连")
+        val fields = ui.onAllNodes(hasSetTextAction())
+        assertEquals("", memory().frp.key)
+        fields[0].performTextReplacement("direct.invalid")
+        fields[2].performTextReplacement(directKey)
+        click("Hub")
+        assertEquals(fixtureKey, memory().connection.key)
+        click("FRP 直连")
+        ui.activityRule.scenario.recreate()
+        assertEquals(directKey, memory().frp.key)
+        click("保存")
+        assertEquals(original, saved().link)
+        assertEquals(directKey, saved().frpLink?.key)
+        assertEquals(LinkSource.HUB, terminal.link.value.source)
+        assertEquals("", memory().frp.key)
+        openConfig()
+        click("导出仅连接资料")
+        ui.onNodeWithText("了解风险并选择保存位置").assertDoesNotExist()
+        click("FRP 直连")
+        click("了解风险并选择保存位置")
+        val text = requireNotNull(memory().config.pendingExport)
+        assertTrue(directKey in text)
+        assertFalse(fixtureKey in text)
+        assertEquals(saved().frpLink, prepareConfig(text, Preferences()).next.frpLink)
+    }
+
+    @Test fun invalidSwitchDoesNotChangeSavedHubOrCreateAConnection() {
+        val terminal = model()
+        ui.onNodeWithText("数据链").performClick()
+        click("FRP 直连")
+        click("切换并连接")
+        ui.onNodeWithText("请填写心跳主机名或 IPv4 地址").performScrollTo().assertIsDisplayed()
+        assertEquals(LinkSource.HUB, terminal.link.value.source)
+        assertFalse(terminal.link.value.active)
+        assertFalse(saved().hasLink)
     }
 }

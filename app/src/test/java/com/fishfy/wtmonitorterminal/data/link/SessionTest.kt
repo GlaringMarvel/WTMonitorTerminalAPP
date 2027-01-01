@@ -35,6 +35,17 @@ class SessionTest {
 
     private fun Socket.reader() = DataInputStream(getInputStream().buffered()).also { soTimeout = 7000 }
 
+    private fun DataInputStream.hello(type: Int): Map<String, String> {
+        val packet = receive(type)
+        val words = packet.payload.decodeToString().split(' ')
+        assertEquals(listOf("v=4"), words.filter { it.substringBefore('=') == "v" })
+        assertEquals(listOf("snap_layout=2"), words.filter { it.substringBefore('=') == "snap_layout" })
+        assertFalse(words.any { it.startsWith("snap_v=") })
+        val fields = packet.fields()
+        if (type == HELLO) assertEquals("1", fields["lz4"])
+        return fields
+    }
+
     @Test fun duplicatesExpireAndRollbackReplacesStream() {
         val feed = Feed()
         val decoder = Decoder()
@@ -55,7 +66,7 @@ class SessionTest {
         val feed = Feed()
         val first = Decoder().feed(snap(7))!!
         assertTrue(feed.accept(first, 1000))
-        assertTrue(feed.accept(first.copy(modeVersion = first.modeVersion + 1uL), 1100))
+        assertTrue(feed.accept(first.copy(modeVersion = first.modeVersion + (1uL shl 32)), 1100))
         assertEquals(1L, feed.stream)
         assertTrue(feed.accept(first.copy(fallback = true), 1200))
         assertEquals(2L, feed.stream)
@@ -88,8 +99,8 @@ class SessionTest {
             val session = launch { client(hb.localPort).run { report.value = it } }
             withContext(Dispatchers.IO) {
                 hb.accept().use { peer ->
-                    val hello = peer.reader().receive(HELLO).fields()
-                    assertEquals("3", hello["v"])
+                    val hello = peer.reader().hello(HELLO)
+                    assertEquals("4", hello["v"])
                     assertEquals("1", hello["lz4"])
                     assertEquals(32, hello["cid"]?.length)
                     peer.getOutputStream().send(BYE, "code=2")
@@ -109,9 +120,9 @@ class SessionTest {
             val heart = launch(Dispatchers.IO) {
                 hb.accept().use { peer ->
                     val input = peer.reader()
-                    input.receive(HELLO)
+                    input.hello(HELLO)
                     peer.getOutputStream().send(WELCOME,
-                        "v=2 sid=fake tok=test ttl=60 hb=400 srv=4,test.invalid,${data.localPort},1,0")
+                        "v=4 snap_layout=2 sid=fake tok=test ttl=60 hb=400 srv=4,test.invalid,${data.localPort},1,0")
                     // Drain PINGs without answering; subsequent HELLOs never receive WELCOME.
                     try { while (isActive) input.receive(PING) }
                     catch (e: Refused) { assertEquals(0, e.code) }
@@ -120,13 +131,14 @@ class SessionTest {
             val stream = launch(Dispatchers.IO) {
                 data.accept().use { peer ->
                     val input = peer.reader()
-                    input.receive(DHELLO)
+                    input.hello(DHELLO)
                     val out = peer.getOutputStream()
-                    out.send(DACK, "ok=1")
+                    out.send(DACK, "ok=1 v=4 snap_layout=2")
                     input.receive(DSTART)
                     var seq = 1
                     while (isActive) {
-                        try { out.packet(snap(seq++)) } catch (_: IOException) { break }
+                        try { out.packet(snap(seq, flags = if (seq == 1) 1 else 0)) } catch (_: IOException) { break }
+                        seq++
                         delay(150)
                     }
                 }
@@ -163,9 +175,9 @@ class SessionTest {
             val heart = launch(Dispatchers.IO) {
                 hb.accept().use { peer ->
                     val input = peer.reader()
-                    input.receive(HELLO)
+                    input.hello(HELLO)
                     val out = peer.getOutputStream()
-                    out.send(WELCOME, "v=2 sid=s tok=initial ttl=60 hb=300 srv=4,test.invalid,${data.localPort},1,0")
+                    out.send(WELCOME, "v=4 snap_layout=2 lz4=1 sid=s tok=initial ttl=60 hb=300 srv=4,test.invalid,${data.localPort},1,0")
                     try {
                         while (isActive) {
                             val packet = input.receive(PING, FB_ON, FB_OFF)
@@ -174,7 +186,7 @@ class SessionTest {
                                 FB_ON -> {
                                     out.send(CTRL, "cmd=token tok=renewed ttl=60")
                                     out.packet(meta("fallback"))
-                                    out.packet(snap(1, 2))
+                                    out.packet(Packet(SNAP, lz4Literal(snap(1, 2).payload), FRAME_FLAG_LZ4))
                                 }
                                 FB_OFF -> {
                                     out.packet(snap(600, 2))
@@ -191,10 +203,11 @@ class SessionTest {
                 repeat(2) { index ->
                     data.accept().use { peer ->
                         val input = peer.reader()
-                        val hello = input.receive(DHELLO).fields()
+                        val hello = input.hello(DHELLO)
                         assertEquals(if (index == 0) "initial" else "renewed", hello["tok"])
+                        assertEquals("1", hello["lz4"])
                         val out = peer.getOutputStream()
-                        out.send(DACK, "ok=1")
+                        out.send(DACK, "ok=1 v=4 snap_layout=2 lz4=$index")
                         input.receive(DSTART)
                         if (index == 0) {
                             firstAck.complete(Unit)
@@ -202,7 +215,7 @@ class SessionTest {
                             out.send(DBYE, "code=4")
                         } else {
                             out.packet(meta("normal"))
-                            out.packet(snap(2, extra = true))
+                            out.packet(snap(2, flags = 1, extra = true))
                             try { input.receive(DSTART) } catch (e: Refused) { assertEquals(0, e.code) }
                         }
                     }
@@ -218,6 +231,8 @@ class SessionTest {
                     val degraded = report.first { it.fallback && !it.stale }
                     assertTrue(requireNotNull(degraded.receivedAt) <= monotonic())
                     assertEquals("fallback", degraded.snapshot!!.players.single().name)
+                    assertTrue(degraded.heartbeatLz4)
+                    assertFalse(degraded.dataLz4)
                     assertTrue(degraded.snapshot.units.isEmpty())
                     assertTrue(degraded.problem.contains("配额"))
                     assertFalse(degraded.full)
@@ -228,6 +243,7 @@ class SessionTest {
                     val full = report.first { it.full && it.closingFallback }
                     assertTrue(requireNotNull(full.receivedAt) > requireNotNull(degraded.receivedAt))
                     assertEquals("normal", full.snapshot!!.players.single().name)
+                    assertTrue(full.heartbeatLz4 && full.dataLz4)
                     assertEquals(1, full.snapshot.units.size)
                     assertEquals(2L, full.snapshot.seq)
                     allowAck.complete(Unit)
@@ -267,9 +283,9 @@ class SessionTest {
                     hb.accept().use { peer ->
                         val input = peer.reader()
                         val out = peer.getOutputStream()
-                        assertEquals("Pilot%20One", input.receive(HELLO).fields()["nick"])
+                        assertEquals("Pilot%20One", input.hello(HELLO)["nick"])
                         nick.set("  ")
-                        out.send(WELCOME, "v=3 sid=s tok=t ttl=60 hb=200")
+                        out.send(WELCOME, "v=4 snap_layout=2 sid=s tok=t ttl=60 hb=200")
                         val updates = mutableListOf<String>()
                         var pings = 0
                         var fallback = false
@@ -283,7 +299,7 @@ class SessionTest {
                                 STATS -> updates.add(packet.payload.decodeToString())
                                 FB_ON -> {
                                     fallback = true
-                                    out.packet(snap(1, flags = 3, version = 3))
+                                    out.packet(snap(1, flags = 3))
                                 }
                             }
                         }
@@ -297,7 +313,7 @@ class SessionTest {
         }
     }
 
-    @Test fun v3Lz4SessionDecodesCompressedAndPlainFramesAndReportsNick() = runBlocking {
+    @Test fun layoutTwoLz4SessionDecodesCompressedAndPlainFramesAndReportsNick() = runBlocking {
         listener().use { hb -> listener().use { data ->
             val report = MutableStateFlow(LinkStatus())
             val seen = java.util.Collections.synchronizedList(mutableListOf<Snapshot>())
@@ -314,10 +330,10 @@ class SessionTest {
             val heart = launch(Dispatchers.IO) {
                 hb.accept().use { peer ->
                     val input = peer.reader()
-                    helloFields.complete(input.receive(HELLO).fields())
+                    helloFields.complete(input.hello(HELLO))
                     val out = peer.getOutputStream()
                     out.send(WELCOME,
-                        "v=3 sid=s3 tok=t3 ttl=60 hb=300 mode=1 mver=5 srv=4,test.invalid,${data.localPort},1,0 lz4=1")
+                        "v=4 snap_layout=2 sid=s3 tok=t3 ttl=60 hb=300 mode=1 mver=5 srv=4,test.invalid,${data.localPort},1,0 lz4=1")
                     try {
                         while (isActive) {
                             val packet = input.receive(PING, STATS, FB_ON, FB_OFF)
@@ -334,17 +350,17 @@ class SessionTest {
             val stream = launch(Dispatchers.IO) {
                 data.accept().use { peer ->
                     val input = peer.reader()
-                    dhelloFields.complete(input.receive(DHELLO).fields())
+                    dhelloFields.complete(input.hello(DHELLO))
                     val out = peer.getOutputStream()
-                    out.send(DACK, "ok=1 code=0 t1=1 mode=1 mver=5 v=3 lz4=1")
+                    out.send(DACK, "ok=1 code=0 t1=1 mode=1 mver=5 v=4 snap_layout=2 lz4=1")
                     input.receive(DSTART)
                     out.packet(meta("Pilot One"))
-                    val compressed = snap(1, version = 3, observers = 4, confidence = 3)
+                    val compressed = snap(1, flags = 1, observers = 4, confidence = 3)
                     out.packet(Packet(SNAP, lz4Literal(compressed.payload), FRAME_FLAG_LZ4))
                     delay(150)
                     var seq = 2
                     while (isActive) {
-                        try { out.packet(snap(seq++, version = 3, observers = 2, confidence = 0)) }
+                        try { out.packet(snap(seq++, observers = 2, confidence = 0)) }
                         catch (_: IOException) { break }
                         delay(150)
                     }
@@ -352,23 +368,23 @@ class SessionTest {
             }
             try {
                 withTimeout(8000) {
-                    while (seen.none { it.version == 3 && it.seq == 1L }) delay(20)
-                    while (seen.none { it.version == 3 && it.seq == 2L }) delay(20)
+                    while (seen.none { it.version == 4 && it.seq == 1L }) delay(20)
+                    while (seen.none { it.version == 4 && it.seq == 2L }) delay(20)
                 }
-                val first = seen.first { it.version == 3 && it.seq == 1L }
+                val first = seen.first { it.version == 4 && it.seq == 1L }
                 assertEquals(4, first.players.single().observerCount)
                 assertEquals(3, first.players.single().confidenceFlags)
                 assertEquals("Pilot One", first.players.single().name)
-                val second = seen.first { it.version == 3 && it.seq == 2L }
+                val second = seen.first { it.version == 4 && it.seq == 2L }
                 assertEquals(0, second.players.single().confidenceFlags)
 
-                withTimeout(4000) { report.first { it.protocol == 3 && it.lz4 && it.full } }
+                withTimeout(4000) { report.first { it.protocol == 4 && it.lz4 && it.full } }
                 val hello = withTimeout(2000) { helloFields.await() }
-                assertEquals("3", hello["v"])
+                assertEquals("4", hello["v"])
                 assertEquals("1", hello["lz4"])
                 assertEquals("Test%20Pilot+1", hello["nick"])
                 val dhello = withTimeout(2000) { dhelloFields.await() }
-                assertEquals("3", dhello["v"])
+                assertEquals("4", dhello["v"])
                 assertEquals("1", dhello["lz4"])
                 assertEquals("s3", dhello["sid"])
 
@@ -381,76 +397,303 @@ class SessionTest {
         } }
     }
 
-    @Test fun v3RejectedFallsBackToV2AndDecodesLegacyFrame() = runBlocking {
-        listener().use { hb -> listener().use { data ->
-            val report = MutableStateFlow(LinkStatus())
-            val hellos = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
-            val dhello = CompletableDeferred<Map<String, String>>()
-            val nick = AtomicReference("")
-            val stats = Channel<String>(Channel.UNLIMITED)
-            val session = launch { client(hb.localPort) { nick.get() }.run { report.value = it } }
-            val heart = launch(Dispatchers.IO) {
-                hb.accept().use { peer ->
-                    hellos.add(peer.reader().receive(HELLO).fields())
-                    peer.getOutputStream().send(BYE, "code=1")
-                }
-                hb.accept().use { peer ->
-                    val input = peer.reader()
-                    hellos.add(input.receive(HELLO).fields())
-                    val out = peer.getOutputStream()
-                    out.send(WELCOME,
-                        "v=2 sid=s2 tok=t2 ttl=60 hb=300 mode=1 mver=5 srv=4,test.invalid,${data.localPort},1,0")
-                    try {
-                        while (isActive) {
-                            val packet = input.receive(PING, STATS, FB_ON, FB_OFF)
-                            when (packet.type) {
-                                PING -> out.send(PONG, packet.payload.decodeToString())
-                                STATS -> stats.send(packet.payload.decodeToString())
-                                FB_ON -> { }
-                                FB_OFF -> out.send(CTRL, "cmd=fb_off_ack")
-                            }
+    @Test fun incompatibleWelcomeOrExplicitRejectionEndsTheRequestWithoutDowngrade() = runBlocking {
+        for (reply in listOf(null, "v=4", "v=4 snap_layout=1", "v=3 snap_layout=2", "v=2 snap_layout=2",
+            "v=4 snap_layout=2 snap_layout=2", "v=4 v=4 snap_layout=2", "v=4 snap_layout=", "v=4 snap_layout=2 lz4=")) {
+            listener().use { hb ->
+                val report = MutableStateFlow(LinkStatus())
+                val job = launch { client(hb.localPort).run { report.value = it } }
+                try {
+                    withContext(Dispatchers.IO) {
+                        hb.accept().use { peer ->
+                            assertFalse(peer.reader().hello(HELLO).containsKey("nick"))
+                            val out = peer.getOutputStream()
+                            if (reply == null) out.send(BYE, "code=1")
+                            else out.send(WELCOME, "$reply sid=s tok=t ttl=60000 hb=400 mver=0")
+                            withTimeout(2000) { job.join() }
                         }
-                    } catch (e: Refused) { assertEquals(0, e.code) }
-                }
+                    }
+                    assertFalse(report.value.active)
+                    assertTrue(report.value.problem.contains("v4 布局 2"))
+                    assertEquals(0L, report.value.count)
+                    assertNull(report.value.snapshot)
+                } finally { job.cancelAndJoin() }
             }
-            val stream = launch(Dispatchers.IO) {
-                data.accept().use { peer ->
-                    val input = peer.reader()
-                    dhello.complete(input.receive(DHELLO).fields())
-                    val out = peer.getOutputStream()
-                    out.send(DACK, "ok=1 code=0 t1=1 mode=1 mver=5")
-                    input.receive(DSTART)
-                    out.packet(meta("Legacy One"))
-                    var seq = 1
-                    while (isActive) {
-                        try { out.packet(snap(seq++)) } catch (_: IOException) { break }
-                        delay(150)
+        }
+    }
+
+    @Test fun failedProbeOrInvalidFirstFrameNeverReplacesTheGoodCompressedNode() = runBlocking {
+        val invalidAcks = listOf("ok=1 v=4", "ok=1 v=3 snap_layout=2", "ok=1 v=4 snap_layout=2 ok=1",
+            "ok=1 v=4 snap_layout=2 code=0 code=0", "ok=1 v=4 snap_layout=2 lz4=1 lz4=1")
+        for (bad in invalidAcks + listOf("delta", "unauthorized")) {
+            listener().use { hb -> listener().use { preferred -> listener().use { alternative ->
+                val report = MutableStateFlow(LinkStatus())
+                val job = launch { client(hb.localPort).run { report.value = it } }
+                try {
+                    withContext(Dispatchers.IO) {
+                        hb.accept().use { heart ->
+                            heart.reader().hello(HELLO)
+                            val nodes = "4,test.invalid,${preferred.localPort},1,0;5,test.invalid,${alternative.localPort},1,0"
+                            heart.getOutputStream().send(WELCOME,
+                                "v=4 snap_layout=2 lz4=1 sid=s tok=t ttl=60000 hb=400 srv=$nodes")
+                            preferred.accept().use { first -> alternative.accept().use { second ->
+                                val a = first.reader()
+                                val b = second.reader()
+                                assertEquals("4", a.hello(DHELLO)["srv"])
+                                assertEquals("5", b.hello(DHELLO)["srv"])
+                                val out = first.getOutputStream()
+                                out.send(DACK, if (bad in invalidAcks) bad else "ok=1 v=4 snap_layout=2")
+                                second.getOutputStream().send(DACK, "ok=1 code=0 v=4 snap_layout=2 lz4=1")
+                                if (bad !in invalidAcks) {
+                                    a.receive(DSTART)
+                                    out.write(ViewerFixtures.bytes(if (bad == "delta") "17-d1-v4.bin" else "02-ground-v4-lz4.bin"))
+                                }
+                                // A rejected acknowledgement must close before a DataStart is sent.
+                                assertEquals(DBYE, assertThrows(Refused::class.java) { a.receive(DSTART) }.messageType)
+                                b.receive(DSTART)
+                                second.getOutputStream().write(ViewerFixtures.bytes("02-ground-v4-lz4.bin"))
+                                val full = withTimeout(2000) { report.first { it.full } }
+                                assertEquals(5, full.server)
+                                assertEquals(1L, full.count)
+                                assertTrue(full.heartbeatLz4 && full.dataLz4)
+                                assertEquals("一号", full.snapshot!!.players.first().name)
+                            } }
+                        }
+                    }
+                } finally { job.cancelAndJoin() }
+            } } }
+        }
+    }
+
+    @Test fun v4SameSequenceRoomTransitionSurvivesBothDeduplicationChecks() = runBlocking {
+        listener().use { hb -> listener().use { data ->
+            val reports = Channel<LinkStatus>(Channel.UNLIMITED)
+            val session = launch { client(hb.localPort).run { if (it.full) reports.send(it) } }
+            try {
+                withContext(Dispatchers.IO) {
+                    hb.accept().use { heart ->
+                        assertEquals("4", heart.reader().hello(HELLO)["v"])
+                        heart.getOutputStream().send(WELCOME,
+                            "v=4 snap_layout=2 sid=s tok=t ttl=60 hb=400 lz4=1 srv=4,test.invalid,${data.localPort},1,0")
+                        data.accept().use { socket ->
+                            val reader = socket.reader()
+                            val hello = reader.hello(DHELLO)
+                            assertEquals("4", hello["v"])
+                            assertEquals("1", hello["lz4"])
+                            val out = socket.getOutputStream()
+                            out.send(DACK, "ok=1 v=4 snap_layout=2")
+                            reader.receive(DSTART)
+                            out.write(ViewerFixtures.bytes("10-room-switch-v4.bin"))
+                            val first = withTimeout(3000) { reports.receive() }
+                            val second = withTimeout(3000) {
+                                var next = reports.receive()
+                                while (next.count == first.count) next = reports.receive()
+                                next
+                            }
+                            assertEquals(first.stream + 1, second.stream)
+                            assertTrue(second.heartbeatLz4)
+                            assertFalse(second.dataLz4)
+                            assertFalse(second.lz4)
+                            assertEquals(first.snapshot!!.seq, second.snapshot!!.seq)
+                            assertNotEquals(first.snapshot.players[0].name, second.snapshot.players[0].name)
+                        }
                     }
                 }
-            }
-            try {
-                val ready = withTimeout(9000) {
-                    report.first { it.full && it.protocol == 2 && it.snapshot?.version == 2 }
-                }
-                val legacy = ready.snapshot!!
-                assertEquals("Legacy One", legacy.players.single().name)
-                assertNull(legacy.players.single().observerCount)
-                assertFalse(ready.lz4)
+            } finally { session.cancelAndJoin() }
+        } }
+    }
 
-                withTimeout(2000) { while (hellos.size < 2) delay(20) }
-                assertEquals(listOf("3", "2"), hellos.map { it["v"] })
-                assertTrue(hellos.none { it.containsKey("nick") })
-                assertEquals("1", hellos[0]["lz4"])
-                assertNull(hellos[1]["lz4"])
-                val dhelloFields = withTimeout(2000) { dhello.await() }
-                assertEquals("2", dhelloFields["v"])
-                assertNull(dhelloFields["lz4"])
-                checkNickUpdates(nick, stats)
-            } finally {
-                session.cancelAndJoin()
-                heart.cancelAndJoin()
-                stream.cancelAndJoin()
-            }
+    @Test fun dataByeAndRuntimeByeCannotNegotiateVersion() = runBlocking {
+        listener().use { hb ->
+            val session = launch { client(hb.localPort).run {} }
+            try {
+                withContext(Dispatchers.IO) {
+                    repeat(3) { index ->
+                        hb.accept().use { peer ->
+                            assertEquals("4", peer.reader().hello(HELLO)["v"])
+                            val out = peer.getOutputStream()
+                            if (index == 1) out.send(WELCOME, "v=4 snap_layout=2 sid=s tok=t ttl=60 hb=400")
+                            if (index < 2) out.send(if (index == 0) DBYE else BYE, "code=1")
+                        }
+                    }
+                }
+            } finally { session.cancelAndJoin() }
+        }
+    }
+
+    @Test fun wrongDataAckUsesCompressedHeartbeatFallbackWithoutChangingTheVersion() = runBlocking {
+        listener().use { hb -> listener().use { data ->
+            val report = MutableStateFlow(LinkStatus())
+            val job = launch { client(hb.localPort).run { report.value = it } }
+            try {
+                withContext(Dispatchers.IO) {
+                    hb.accept().use { peer ->
+                        val reader = peer.reader()
+                        assertEquals("4", reader.hello(HELLO)["v"])
+                        val out = peer.getOutputStream()
+                        out.send(WELCOME, "v=4 snap_layout=2 sid=s tok=t ttl=60 hb=400 lz4=1 srv=4,test.invalid,${data.localPort},1,0")
+                        data.accept().use { socket ->
+                            assertEquals("4", socket.reader().hello(DHELLO)["v"])
+                            socket.getOutputStream().send(DACK, "ok=1 v=3 lz4=1")
+                        }
+                        while (true) {
+                            val packet = reader.receive(PING, FB_ON)
+                            if (packet.type == FB_ON) break
+                            out.packet(Packet(PONG, packet.payload))
+                        }
+                        out.packet(meta("fallback"))
+                        out.packet(Packet(SNAP, lz4Literal(snap(9, flags = 2).payload), FRAME_FLAG_LZ4))
+                        val received = withTimeout(3000) { report.first { it.fallback } }
+                        assertEquals(4, received.protocol)
+                        assertEquals("fallback", received.snapshot!!.players.single().name)
+                        assertTrue(received.heartbeatLz4)
+                        assertFalse(received.dataLz4)
+                        assertFalse(received.full)
+                    }
+                }
+            } finally { job.cancelAndJoin() }
+        } }
+    }
+
+    @Test fun revokedHeartbeatCompressionDropsTheOldDataAndUsesTheNewToken() = runBlocking {
+        listener().use { hb -> listener().use { data ->
+            val report = MutableStateFlow(LinkStatus())
+            val job = launch { client(hb.localPort).run { report.value = it } }
+            try {
+                withContext(Dispatchers.IO) {
+                    fun Socket.welcome(revision: Int) {
+                        reader().hello(HELLO)
+                        getOutputStream().send(WELCOME, "v=4 snap_layout=2 sid=s tok=t$revision ttl=60 hb=400 " +
+                            "lz4=${1 - revision} srv=4,test.invalid,${data.localPort},1,0")
+                    }
+                    hb.accept().use { first ->
+                        first.welcome(0)
+                        data.accept().use { old ->
+                            val a = old.reader()
+                            assertEquals("1", a.hello(DHELLO)["lz4"])
+                            old.getOutputStream().send(DACK, "ok=1 v=4 snap_layout=2 lz4=1")
+                            a.receive(DSTART)
+                            old.getOutputStream().packet(meta("old"))
+                            old.getOutputStream().packet(snap(1, 1))
+                            val before = withTimeout(2000) { report.first { it.full && it.dataLz4 } }
+                            first.close()
+                            hb.accept().use { second ->
+                                second.welcome(1)
+                                assertEquals(DBYE, assertThrows(Refused::class.java) { a.receive(DSTART) }.messageType)
+                                data.accept().use { fresh ->
+                                    val b = fresh.reader()
+                                    val hello = b.hello(DHELLO)
+                                    assertNull(hello["lz4"])
+                                    assertEquals("t1", hello["tok"])
+                                    fresh.getOutputStream().send(DACK, "ok=1 v=4 snap_layout=2")
+                                    b.receive(DSTART)
+                                    fresh.getOutputStream().packet(snap(1, 1))
+                                    val now = withTimeout(2000) { report.first { it.full && it.count == 2L } }
+                                    assertEquals(before.stream + 1, now.stream)
+                                    assertFalse(now.heartbeatLz4 || now.dataLz4)
+                                    assertNull(now.snapshot!!.players.single().name)
+                                }
+                            }
+                        }
+                    }
+                }
+            } finally { job.cancelAndJoin() }
+        } }
+    }
+
+    @Test fun nicknameChangeAndClearHideOldFrameUntilNewKeyframeWithFreshMetadata() = runBlocking {
+        listener().use { hb -> listener().use { data ->
+            val report = MutableStateFlow(LinkStatus())
+            val nick = AtomicReference("Before")
+            val job = launch { client(hb.localPort) { nick.get() }.run { report.value = it } }
+            try {
+                withContext(Dispatchers.IO) {
+                    hb.accept().use { heart ->
+                        val control = heart.reader()
+                        assertEquals("Before", control.hello(HELLO)["nick"])
+                        val hbOut = heart.getOutputStream()
+                        hbOut.send(WELCOME, "v=4 snap_layout=2 sid=s tok=t ttl=60000 hb=300 srv=4,test.invalid,${data.localPort},1,0")
+                        data.accept().use { socket ->
+                            val input = socket.reader()
+                            input.hello(DHELLO)
+                            val out = socket.getOutputStream()
+                            out.send(DACK, "ok=1 code=0 v=4 snap_layout=2")
+                            input.receive(DSTART)
+                            out.packet(meta("Before"))
+                            out.packet(snap(1, flags = 1))
+                            var current = withTimeout(2000) { report.first { it.full } }
+                            for (name in listOf("新 玩家+", "")) {
+                                nick.set(name)
+                                while (true) {
+                                    val packet = control.receive(PING, STATS)
+                                    if (packet.type == STATS) {
+                                        assertEquals("nick=${encodeNick(name)}", packet.payload.decodeToString())
+                                        break
+                                    }
+                                    hbOut.packet(Packet(PONG, packet.payload))
+                                }
+                                withTimeout(2000) { report.first { it.label == "等待新数据" && it.snapshot == null } }
+                                delay(10)
+                                out.packet(meta("stale"))
+                                out.packet(snap(2))
+                                if (name.isNotEmpty()) out.packet(meta(name))
+                                out.packet(snap(1, flags = 1))
+                                val next = withTimeout(2000) { report.first { it.full && it.count > current.count } }
+                                assertEquals(current.count + 1, next.count)
+                                assertEquals(current.stream + 1, next.stream)
+                                assertEquals(name.ifEmpty { null }, next.snapshot!!.players.single().name)
+                                current = next
+                            }
+                        }
+                    }
+                }
+            } finally { job.cancelAndJoin() }
+        } }
+    }
+
+    @Test fun sameSessionRecoveryRequiresNewBytesAndRetainsAuthorizedDataNames() = runBlocking {
+        listener().use { hb -> listener().use { data ->
+            val report = MutableStateFlow(LinkStatus())
+            val instance = client(hb.localPort) { "玩家 +1" }
+            val job = launch { instance.run { report.value = it } }
+            try {
+                withContext(Dispatchers.IO) {
+                    val welcome = "v=4 snap_layout=2 sid=s tok=t ttl=60000 hb=400 srv=4,test.invalid,${data.localPort},1,0"
+                    hb.accept().use { first ->
+                        val hello = first.reader().hello(HELLO)
+                        assertEquals(encodeNick("玩家 +1"), hello["nick"])
+                        first.getOutputStream().send(WELCOME, welcome)
+                        data.accept().use { socket ->
+                            val reader = socket.reader()
+                            reader.hello(DHELLO)
+                            val out = socket.getOutputStream()
+                            out.send(DACK, "ok=1 v=4 snap_layout=2")
+                            reader.receive(DSTART)
+                            out.packet(meta("玩家 +1"))
+                            out.packet(snap(30, flags = 1))
+                            val old = withTimeout(2500) { report.first { it.full } }
+                            first.close()
+                            hb.accept().use { second ->
+                                val heart = second.reader()
+                                assertEquals("4", heart.hello(HELLO)["v"])
+                                second.getOutputStream().send(WELCOME, welcome.replace("tok=t", "tok=new"))
+                                heart.receive(PING)
+                                val pending = withTimeout(1500) {
+                                    report.first { it.heartbeat && it.server == 4 && !it.full }
+                                }
+                                assertNull(pending.snapshot)
+                                assertNull(instance.latest)
+                                delay(10)
+                                out.packet(snap(31))
+                                val fresh = withTimeout(1500) { report.first { it.full && it.count == 2L } }
+                                assertEquals(old.stream, fresh.stream)
+                                assertEquals("玩家 +1", fresh.snapshot!!.players.single().name)
+                                assertEquals(31L, fresh.snapshot.seq)
+                            }
+                        }
+                    }
+                }
+            } finally { job.cancelAndJoin() }
         } }
     }
 }

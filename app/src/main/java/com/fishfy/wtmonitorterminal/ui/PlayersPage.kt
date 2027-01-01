@@ -112,7 +112,7 @@ internal fun PlayersContent(
                 })
                 if (!hasFrame) {
                     EmptyPlayers(when {
-                        !status.active && prefs.link == null -> "尚未配置数据链"
+                        !status.active && !prefs.hasLink -> "尚未配置数据链"
                         !status.active -> "数据链未连接"
                         else -> "等待首帧 · ${status.label}"
                     }, openLink)
@@ -208,7 +208,8 @@ private fun NicknameEditor(initial: String, cancel: () -> Unit, save: (String) -
     FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
         TextButton(cancel) { Text("取消") }
-        PrimaryButton("保存", { save(nickname.trim()) })
+        if (nickname.trim().toByteArray().size > 64) Text("本人昵称不能超过 64 个 UTF-8 字节", color = colors.error)
+        else PrimaryButton("保存", { save(nickname.trim()) })
     }
 }
 

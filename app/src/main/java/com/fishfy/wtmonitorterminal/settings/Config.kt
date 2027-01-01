@@ -4,7 +4,7 @@ import org.json.JSONObject
 import java.io.InputStream
 import java.net.URI
 
-const val CONFIG_SCHEMA_VERSION = 2
+const val CONFIG_SCHEMA_VERSION = 3
 
 enum class ConfigKind { CONNECTION, FULL }
 
@@ -53,32 +53,29 @@ fun prepareConfig(text: String, current: Preferences, useGameHost: Boolean = fal
     val root = parseConfigRoot(text)
     val (kind, version) = configHeader(root)
     val next = when (kind) {
-        ConfigKind.FULL -> readFullConfig(root, version)
+        ConfigKind.FULL -> readFullConfig(root, version).let { if (version < 3) it.copy(frpLink = current.frpLink) else it }
         ConfigKind.CONNECTION -> readConnectionConfig(root, version, current, useGameHost)
     }
     // A preview is applicable only if the fully merged/migrated value can use the saved format.
     fullConfigText(next)
-    return ConfigPreview(kind, version, next, configSummary(current, next, version))
+    val source = if (kind == ConfigKind.CONNECTION) {
+        if (version < 3) LinkSource.HUB else connectionSource(root)
+    } else null
+    return ConfigPreview(kind, version, next, configSummary(current, next, version, source))
 }
 
 /** Exports intentionally contain the ordinary connection key. Callers warn before sharing. */
-fun exportConfig(current: Preferences, kind: ConfigKind, includeGameHost: Boolean = false): String {
+fun exportConfig(current: Preferences, kind: ConfigKind, includeGameHost: Boolean = false,
+                 source: LinkSource = LinkSource.HUB): String {
     require(current == current.normalized()) { "设置包含无效值，请先检查设置" }
     if (kind == ConfigKind.FULL) return fullConfigText(current)
-    val json = when (kind) {
-        ConfigKind.FULL -> error("完整配置由统一序列化入口处理")
-        ConfigKind.CONNECTION -> JSONObject().apply {
-            val link = current.link ?: throw IllegalArgumentException("请先配置数据链再导出连接资料")
-            put("kind", "connection")
-            put("heartbeat_host", link.host)
-            put("heartbeat_port", link.port)
-            put("client_key", link.key)
-            put("auto_connect", link.autoConnect)
-            put("preferred_server", link.preferredServer ?: JSONObject.NULL)
-            if (includeGameHost) put("game_host", current.gameHost)
-        }
+    val link = requireNotNull(current.connection(source)) { "请先配置数据链再导出连接资料" }
+    val json = link.toJson().apply {
+        put("kind", "connection")
+        put("schemaVersion", if (source == LinkSource.HUB) 2 else CONFIG_SCHEMA_VERSION)
+        if (source == LinkSource.FRP) put("source", source.field)
+        if (includeGameHost) put("game_host", current.gameHost)
     }
-    json.put("schemaVersion", CONFIG_SCHEMA_VERSION)
     val text = json.toString(2)
     // The writer and editor share validation. Never silently repair an invalid export.
     prepareConfig(text, current, useGameHost = true)
@@ -87,7 +84,7 @@ fun exportConfig(current: Preferences, kind: ConfigKind, includeGameHost: Boolea
 
 private fun fullConfigText(current: Preferences): String {
     require(current == current.normalized()) { "设置包含无效值，请先检查设置" }
-    val text = JSONObject(current.toLocalJson()).put("schemaVersion", CONFIG_SCHEMA_VERSION).toString(2)
+    val text = JSONObject(current.toLocalJson()).toString(2)
     // Includes canonical whitespace and migrated defaults in the exact same size/type check.
     readFullConfig(parseConfigRoot(text), CONFIG_SCHEMA_VERSION)
     return text
@@ -112,7 +109,7 @@ private fun readLegacyProfile(text: String): ConnectionProfile {
 private fun configHeader(root: ConfigObject): Pair<ConfigKind, Int> {
     val fields = ConfigFields(root)
     val version = fields.int("schemaVersion", 0)
-    require(version in 1..CONFIG_SCHEMA_VERSION) { "不支持的配置版本，请使用版本 1 或 2" }
+    require(version in 1..CONFIG_SCHEMA_VERSION) { "不支持的配置版本，请使用版本 1、2 或 3" }
     val kind = when (fields.text("kind", "")) {
         "connection" -> ConfigKind.CONNECTION
         "full" -> ConfigKind.FULL
@@ -126,18 +123,26 @@ private val HEADER_FIELDS = setOf("schemaVersion", "kind")
 private val FULL_FIELDS = setOf("game_host", "nickname", "light", "follow_system_theme", "orientation", "keep_awake",
     "map_source", "full_map", "fixed_crop", "squad", "effects", "display", "info", "map_update_url")
 
+private fun connectionSource(root: ConfigObject) = requireNotNull(LinkSource.entries.firstOrNull {
+    root["source"] == it.field
+}) { "请选择有效的连接资料来源" }
+
 private fun readConnectionConfig(root: ConfigObject, version: Int, current: Preferences, useGameHost: Boolean): Preferences {
     val fields = ConfigFields(root)
     // Version 1 public files historically carried unrelated desktop/identity metadata.
-    if (version >= 2) fields.checkKeys(HEADER_FIELDS + LINK_FIELDS + "game_host")
+    val source = if (version < 3) LinkSource.HUB else connectionSource(root)
+    val existing = current.connection(source)
+    if (version >= 2) fields.checkKeys(HEADER_FIELDS + LINK_FIELDS + "game_host" +
+        if (version >= 3) setOf("source") else emptySet())
+    if (version >= 3) fields.requireKeys(LINK_FIELDS)
     require(root.keys.any { it in LINK_FIELDS || it == "game_host" }) { "连接资料未包含可应用的连接字段" }
     val link = if (root.keys.any { it in LINK_FIELDS }) {
-        readLinkConfig(fields, current.link, requireComplete = version == 1, legacy = version == 1)
-    } else current.link
+        readLinkConfig(fields, existing, requireComplete = version != 2, legacy = version == 1)
+    } else existing
     val game = if (version == 1 && root["game_host"] == null) null else if (root.containsKey("game_host")) fields.text("game_host", "").also {
         require(it.isEmpty() || isHost(it)) { "游戏电脑地址无效" }
     } else null
-    return current.copy(link = link, gameHost = if (useGameHost && game != null) game else current.gameHost)
+    return current.withConnection(source, link).copy(gameHost = if (useGameHost && game != null) game else current.gameHost)
 }
 
 private fun readLinkConfig(fields: ConfigFields, current: LinkConfig?, requireComplete: Boolean, legacy: Boolean): LinkConfig {
@@ -166,17 +171,40 @@ internal fun Preferences.migrateCamera(): Preferences = when {
     else -> this
 }
 
-internal fun readFullConfig(root: ConfigObject, version: Int, repairLocalIconSizes: Boolean = false): Preferences {
+// External imports fail atomically. Only local storage may repair an isolated, newly added group.
+private fun <T> localGroup(repair: ((String) -> Unit)?, name: String, default: T, read: () -> T): T =
+    try { read() } catch (e: IllegalArgumentException) {
+        if (repair == null) throw e
+        repair("${name}异常，已暂用默认值。")
+        default
+    }
+
+internal fun readFullConfig(root: ConfigObject, version: Int, repairLocalIconSizes: Boolean = false,
+                            repair: ((String) -> Unit)? = null): Preferences {
     require(root["kind"] == "full") { "请选择完整配置" }
     val fields = ConfigFields(root)
-    fields.checkKeys(HEADER_FIELDS + FULL_FIELDS + LINK_FIELDS + "link_follow")
+    fields.checkKeys(HEADER_FIELDS + FULL_FIELDS + "link_follow" + if (version >= 3) setOf("links") else LINK_FIELDS)
+    val links = if (version >= 3) requireNotNull(fields.child("links")) else null
+    if (links != null) ConfigFields(links).checkKeys(setOf("hub", "frp"))
+    fun profile(source: LinkSource): LinkConfig? {
+        if (links == null) return null
+        return localGroup(repair, source.caption + " 连接资料", null) {
+            require(links.containsKey(source.field)) { "完整配置缺少连接来源" }
+            if (links[source.field] == null) null else {
+                val group = ConfigFields(requireNotNull(ConfigFields(links).child(source.field)))
+                group.checkKeys(LINK_FIELDS, true)
+                readLinkConfig(group, null, true, false)
+            }
+        }
+    }
     if (version >= 2) fields.requireKeys(FULL_FIELDS)
     val defaults = Preferences()
     val hasLink = root.keys.any { it in LINK_FIELDS }
     if (hasLink && version >= 2) fields.requireKeys(LINK_FIELDS)
     val value = Preferences(
         gameHost = fields.text("game_host", defaults.gameHost),
-        link = if (hasLink) readLinkConfig(fields, null, true, version == 1) else null,
+        link = if (hasLink) readLinkConfig(fields, null, true, version == 1) else profile(LinkSource.HUB),
+        frpLink = profile(LinkSource.FRP),
         nickname = fields.text("nickname", defaults.nickname),
         light = fields.boolean("light", defaults.light),
         followSystemTheme = fields.boolean("follow_system_theme", defaults.followSystemTheme),
@@ -191,7 +219,7 @@ internal fun readFullConfig(root: ConfigObject, version: Int, repairLocalIconSiz
         },
         effects = fields.child("effects")?.let { readEffects(it, version) } ?: defaults.effects,
         display = fields.child("display")?.let { readDisplay(it, version) } ?: defaults.display,
-        info = fields.child("info")?.let { readInfo(it, version, repairLocalIconSizes) } ?: defaults.info,
+        info = fields.child("info")?.let { readInfo(it, version, repairLocalIconSizes, repair) } ?: defaults.info,
         mapUpdateUrl = fields.text("map_update_url", defaults.mapUpdateUrl)
     )
     require(value.gameHost.isEmpty() || isHost(value.gameHost)) { "游戏电脑地址无效" }
@@ -234,18 +262,29 @@ private fun readDisplay(root: ConfigObject, version: Int): MapDisplay {
         f.int("fill", d.fill, 30..100), f.int("warning_percent", d.warningPercent, 1..50))
 }
 
-private fun readInfo(root: ConfigObject, version: Int, repairLocalIconSizes: Boolean): InfoOptions {
+private fun readInfo(root: ConfigObject, version: Int, repairLocalIconSizes: Boolean,
+                     repair: ((String) -> Unit)?): InfoOptions {
     val f = ConfigFields(root)
-    f.checkKeys(setOf("players", "rockets", "bombs", "circle_enabled", "radius_percent", "hold", "priority", "collapsed"), version >= 2)
+    val original = setOf("players", "rockets", "bombs", "circle_enabled", "radius_percent", "hold", "priority", "collapsed")
+    f.checkKeys(if (version >= 3) original + setOf("aim_warning", "missile_warning") else original)
+    if (version >= 2) f.requireKeys(original)
     val d = InfoOptions()
     return InfoOptions(
-        players = f.child("players")?.let { readGroups(it, d.players, PlayerField.entries, version) } ?: d.players,
+        players = f.child("players")?.let {
+            readGroups(it, d.players, PlayerField.entries, version, retiredPlayerFields)
+        } ?: d.players,
         rockets = f.child("rockets")?.let { readAmmo(it, d.rockets, version, repairLocalIconSizes) } ?: d.rockets,
         bombs = f.child("bombs")?.let { readAmmo(it, d.bombs, version, repairLocalIconSizes) } ?: d.bombs,
         circleEnabled = f.boolean("circle_enabled", d.circleEnabled),
         radiusPercent = f.int("radius_percent", d.radiusPercent, InfoOptions.RADIUS_RANGE),
         hold = f.boolean("hold", d.hold), priority = f.enum("priority", d.priority, QuickPriority.entries),
-        collapsed = f.boolean("collapsed", d.collapsed)
+        collapsed = f.boolean("collapsed", d.collapsed),
+        aimWarning = if (version < 3) d.aimWarning else localGroup(repair, "瞄准告警", d.aimWarning) {
+            readAim(requireNotNull(f.child("aim_warning")) { "缺少瞄准告警" })
+        },
+        missileWarning = if (version < 3) d.missileWarning else localGroup(repair, "导弹告警", d.missileWarning) {
+            readMissiles(requireNotNull(f.child("missile_warning")) { "缺少导弹告警" })
+        }
     )
 }
 
@@ -268,17 +307,22 @@ private fun readAmmo(root: ConfigObject, d: AmmoOptions, version: Int, repairLoc
         f.child("fields")?.let { readGroups(it, d.fields, AmmoField.entries, version) } ?: d.fields, iconSize)
 }
 
-private fun <T : Enum<T>> readGroups(root: ConfigObject, d: FieldGroups<T>, entries: List<T>, version: Int): FieldGroups<T> {
+private fun <T : Enum<T>> readGroups(
+    root: ConfigObject, d: FieldGroups<T>, entries: List<T>, version: Int, retired: Set<String> = emptySet()
+): FieldGroups<T> {
     val f = ConfigFields(root)
     f.checkKeys(setOf("normal", "quick", "circle"), version >= 2)
-    fun group(name: String, default: Set<T>) = f.strings(name, default.map { it.name }.toSet()).map { name ->
-        entries.firstOrNull { it.name == name } ?: throw IllegalArgumentException("显示字段包含不支持的枚举值")
-    }.toSet()
+    fun group(name: String, default: Set<T>): Set<T> {
+        val requested = f.strings(name, default.map { it.name }.toSet()) - retired
+        return requested.mapTo(linkedSetOf()) { field ->
+            entries.firstOrNull { it.name == field } ?: throw IllegalArgumentException("显示字段包含不支持的枚举值")
+        }
+    }
     return FieldGroups(group("normal", d.normal), group("quick", d.quick), group("circle", d.circle))
 }
 
 /** Field names in errors are exclusively the constant names passed by the schema reader. */
-private class ConfigFields(private val values: ConfigObject) {
+internal class ConfigFields(private val values: ConfigObject) {
     fun has(name: String) = values.containsKey(name)
     fun checkKeys(allowed: Set<String>, complete: Boolean = false) {
         require(values.keys.all { it in allowed }) { "配置包含不支持的字段" }
@@ -317,13 +361,21 @@ private class ConfigFields(private val values: ConfigObject) {
     fun child(name: String): ConfigObject? = if (!has(name)) null else values[name] as? ConfigObject ?: bad(name)
 }
 
-private fun configSummary(old: Preferences, next: Preferences, sourceVersion: Int): List<String> = buildList {
-    if (sourceVersion < CONFIG_SCHEMA_VERSION) add("将从版本 1 迁移至版本 2，缺少的新增字段采用默认值")
-    if (old.link?.host != next.link?.host) add("数据链地址将更新")
-    if (old.link?.port != next.link?.port) add("数据链端口将更新")
-    add(if (old.link?.key == next.link?.key) "连接密钥保持不变" else "连接密钥已变更")
-    if (old.link?.autoConnect != next.link?.autoConnect) add("数据链自动连接将更新")
-    if (old.link?.preferredServer != next.link?.preferredServer) add("首选服务器将更新")
+private fun configSummary(old: Preferences, next: Preferences, sourceVersion: Int, source: LinkSource?): List<String> = buildList {
+    if (sourceVersion < CONFIG_SCHEMA_VERSION) add("旧版资料将迁移至 Hub，保留 FRP 直连资料")
+    for (slot in LinkSource.entries) {
+        if (source != null && slot != source) continue
+        val before = old.connection(slot)
+        val after = next.connection(slot)
+        val action = when {
+            before == after -> "保持不变"
+            after == null -> "将清除"
+            before == null -> "将新增"
+            else -> "将覆盖"
+        }
+        add("${slot.caption} 连接资料$action" + if (after == null) "" else "（含密钥）")
+        if (before?.key != after?.key) add("${slot.caption} 连接密钥已变更")
+    }
     add(if (old.gameHost == next.gameHost) "8111 地址保持不变" else "8111 地址将更新")
     if (old.nickname != next.nickname) add("本人昵称将更新")
     if (old.squad != next.squad) add("队友名单将更新")
@@ -334,7 +386,9 @@ private fun configSummary(old: Preferences, next: Preferences, sourceVersion: In
     if (old.info.players != next.info.players) add("玩家显示字段将更新")
     if (old.info.rockets != next.info.rockets) add("火箭弹显示与筛选将更新")
     if (old.info.bombs != next.info.bombs) add("炸弹显示与筛选将更新")
-    if (old.info.copy(players = next.info.players, rockets = next.info.rockets, bombs = next.info.bombs) != next.info) add("快捷区与探测圈偏好将更新")
+    if (old.info.aimWarning != next.info.aimWarning) add("瞄准告警将更新")
+    if (old.info.missileWarning != next.info.missileWarning) add("导弹告警将更新")
+    if (old.info.copy(aimWarning = next.info.aimWarning, missileWarning = next.info.missileWarning, players = next.info.players, rockets = next.info.rockets, bombs = next.info.bombs) != next.info) add("快捷区与探测圈偏好将更新")
     if (old.light != next.light || old.followSystemTheme != next.followSystemTheme) add("主题将更新")
     if (old.orientation != next.orientation) add("屏幕方向将更新")
     if (old.keepAwake != next.keepAwake) add("屏幕常亮将更新")
@@ -345,7 +399,7 @@ private fun configSummary(old: Preferences, next: Preferences, sourceVersion: In
 fun Preferences.reset(section: SettingsSection): Preferences {
     val d = Preferences()
     return when (section) {
-        SettingsSection.CONNECTION -> copy(gameHost = d.gameHost, link = d.link)
+        SettingsSection.CONNECTION -> copy(gameHost = d.gameHost, link = null, frpLink = null)
         SettingsSection.IDENTITY -> copy(nickname = d.nickname, squad = d.squad)
         SettingsSection.MAP -> copy(mapSource = d.mapSource, fullMap = d.fullMap, fixedCrop = d.fixedCrop,
             effects = d.effects, display = d.display, linkFollow = d.linkFollow)

@@ -37,6 +37,10 @@ data class LinkConfig(
     override fun toString() = "LinkConfig(已隐藏连接信息)"
 }
 
+enum class LinkSource(val caption: String, val field: String) {
+    HUB("Hub", "hub"), FRP("FRP 直连", "frp")
+}
+
 enum class Orientation(val caption: String) {
     Portrait("竖屏"), Landscape("横屏"), System("跟随系统")
 }
@@ -61,8 +65,14 @@ data class Preferences(
     val info: InfoOptions = InfoOptions(),
     val mapUpdateUrl: String = "",
     val followSystemTheme: Boolean = false,
-    val linkFollow: LinkFollowOptions = LinkFollowOptions()
-)
+    val linkFollow: LinkFollowOptions = LinkFollowOptions(),
+    val frpLink: LinkConfig? = null
+) {
+    val hasLink get() = link != null || frpLink != null
+    fun connection(source: LinkSource) = if (source == LinkSource.HUB) link else frpLink
+    fun withConnection(source: LinkSource, config: LinkConfig?) =
+        if (source == LinkSource.HUB) copy(link = config) else copy(frpLink = config)
+}
 
 data class LinkFollowOptions(val enabled: Boolean = false, val pauseSeconds: Int = 3, val zoom: Double = 2.0) {
     companion object {
@@ -158,11 +168,19 @@ private fun readLink(json: JSONObject): LinkConfig {
         json.requiredText("client_key"), auto, preferred)
 }
 
+internal fun LinkConfig.toJson() = JSONObject().apply {
+    put("heartbeat_host", host)
+    put("heartbeat_port", port)
+    put("client_key", key)
+    put("auto_connect", autoConnect)
+    put("preferred_server", preferredServer ?: JSONObject.NULL)
+}
+
 // Local settings never contain the installation ID, live data or map resources.
 fun Preferences.toLocalJson(): String {
     val p = normalized()
     return JSONObject().apply {
-        put("schemaVersion", 1)
+        put("schemaVersion", CONFIG_SCHEMA_VERSION)
         put("kind", "full")
         put("game_host", p.gameHost)
         put("nickname", p.nickname)
@@ -210,18 +228,15 @@ fun Preferences.toLocalJson(): String {
             put("warning_percent", p.display.warningPercent)
         })
         put("info", p.info.toJson())
-        p.link?.let {
-            put("heartbeat_host", it.host)
-            put("heartbeat_port", it.port)
-            put("client_key", it.key)
-            put("auto_connect", it.autoConnect)
-            put("preferred_server", it.preferredServer ?: JSONObject.NULL)
-        }
+        put("links", JSONObject().apply {
+            for (source in LinkSource.entries) put(source.field, p.connection(source)?.toJson() ?: JSONObject.NULL)
+        })
     }.toString()
 }
 
-fun readLocalJson(text: String): Preferences {
+fun readLocalJson(text: String, onRepair: (String) -> Unit = {}): Preferences {
     val root = parseConfigRoot(text)
+    if (root["schemaVersion"] == JsonNumber("3")) return readFullConfig(root, 3, true, onRepair)
     if (root["schemaVersion"] == JsonNumber("2")) return readFullConfig(root, 2, repairLocalIconSizes = true)
     val json = JSONObject(text)
     require(json.opt("schemaVersion") == 1 && json.opt("kind") == "full") { "不支持的本地配置版本或类型" }

@@ -38,6 +38,11 @@ class P5OptionsUiTest {
 
     @Test fun playerGroupsCanBeEmptyAndResetWithoutChangingOtherOptions() {
         open("玩家信息与探测圈")
+        fun checkActiveFields() {
+            ui.onNodeWithText("装填时间").assertDoesNotExist()
+            for (field in PlayerField.entries) ui.onNodeWithText(field.caption).assertExists()
+        }
+        checkActiveFields()
         row("探测圈半径").assertIsNotEnabled()
         click("开启探测圈")
         editNumber("探测圈半径", "4", "50")
@@ -47,13 +52,16 @@ class P5OptionsUiTest {
         assertTrue(saved().players.normal.isEmpty())
         row("本组未选任何信息，只显示图标。").assertIsDisplayed()
         click("快捷")
+        checkActiveFields()
         click("无敌保护")
         click("圈内")
+        checkActiveFields()
         click("速度")
         val before = saved()
         assertFalse(PlayerField.SPEED in before.players.circle)
         assertFalse(PlayerField.PROTECTION in before.players.quick)
         click("恢复显示默认")
+        checkActiveFields()
         val after = saved()
         assertEquals(before.copy(players = before.players.copy(circle = PlayerField.entries.toSet())), after)
         assertEquals(50, after.radiusPercent)
@@ -147,5 +155,47 @@ class P5OptionsUiTest {
         row("接近率").assertIsDisplayed().assertIsOff()
         row("恢复显示默认").assertIsDisplayed().assertIsEnabled()
         assertFalse(AmmoField.CLOSURE in saved().bombs.fields.quick)
+    }
+
+    @Test fun warningDraftsValidateAsGroupsAndKeepTheOtherVehicleType() {
+        open("弹药显示与筛选")
+        click("启用导弹告警")
+        click("绘制火箭弹")
+        row("火箭弹图标尺寸").assertIsEnabled()
+        row("按速度筛选").assertIsNotEnabled()
+        click("展开导弹高级参数")
+        val numbers = ui.onAllNodes(hasSetTextAction())
+        numbers[1].performScrollTo().performTextReplacement("160")
+        click("保存陆战参数")
+        assertEquals(ThreatRanges.GROUND, saved().missileWarning.ground)
+        row("Q 距离须为正数，近区 < 青色节点 < 外圈，最大 500000 m").assertIsDisplayed()
+        numbers[2].performScrollTo().performTextReplacement("180")
+        click("空战")
+        numbers[4].performScrollTo().performTextReplacement("6.5")
+        click("保存空战参数")
+        click("陆战")
+        click("保存陆战参数")
+        val result = saved().missileWarning
+        assertEquals(ThreatRanges.AIR.copy(redKm = 6.5), result.air)
+        assertEquals(ThreatRanges.GROUND.copy(near = 160.0, cyan = 180.0), result.ground)
+        click("恢复陆战距离默认值")
+        assertEquals(result.copy(ground = ThreatRanges.GROUND), saved().missileWarning)
+    }
+
+    @Test fun aimAndGunDirectionCanBeChangedIndependently() {
+        open("玩家信息与探测圈")
+        click("炮口朝向")
+        click("启用瞄准告警")
+        click("闪烁红圈")
+        click("展开瞄准高级参数")
+        val numbers = ui.onAllNodes(hasSetTextAction())
+        numbers[1].performScrollTo().performTextReplacement("30")
+        click("保存瞄准参数")
+        assertEquals(AimWarning(enabled = true, ring = false), saved().aimWarning)
+        numbers[0].performScrollTo().performTextReplacement("35.5")
+        click("保存瞄准参数")
+        assertEquals(AimWarning(enabled = true, ring = false, radius = 35.5, full = 30.0), saved().aimWarning)
+        assertTrue(PlayerField.GUN_HEADING in saved().players.normal)
+        assertFalse(PlayerField.HEADING in saved().players.normal)
     }
 }

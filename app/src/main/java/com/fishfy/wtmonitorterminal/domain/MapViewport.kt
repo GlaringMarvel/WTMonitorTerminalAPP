@@ -1,5 +1,6 @@
 package com.fishfy.wtmonitorterminal.domain
 
+import com.fishfy.wtmonitorterminal.data.link.Vec3
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
@@ -68,6 +69,46 @@ internal class MapViewport(
         val right = minOf(end.u, bounds.right, clip.right)
         val bottom = minOf(end.v, bounds.bottom, clip.bottom)
         return if (left < right && top < bottom) VisibleMap(left, top, right, bottom) else null
+    }
+
+    // Project the vector with the linear part of the same world-to-screen transform as the icon.
+    fun gunAngle(direction: Vec3, world: WorldBounds): Float? {
+        if (!direction.finite || !world.valid || kotlin.math.hypot(direction.x.toDouble(), direction.z.toDouble()) <= 1e-6) return null
+        val dx = direction.x * drawnWidth / world.width
+        val dy = -direction.z * drawnHeight / world.height
+        if (!dx.isFinite() || !dy.isFinite() || dx == 0.0 && dy == 0.0) return null
+        return Math.toDegrees(kotlin.math.atan2(dx, -dy)).toFloat()
+    }
+
+    /** Outward bearing from the visible viewer. Keep the actual off-map missile position. */
+    fun incomingArrow(me: Uv, missile: Uv, inset: Double, controls: Boolean = false): EdgeArrow? {
+        val region = visible() ?: return null
+        if (me.u !in region.left..region.right || me.v !in region.top..region.bottom ||
+            missile.u in region.left..region.right && missile.v in region.top..region.bottom) return null
+        val cx = x(me.u)
+        val cy = y(me.v)
+        val dx = x(missile.u) - cx
+        val dy = y(missile.v) - cy
+        if (!dx.isFinite() || !dy.isFinite() || dx == 0.0 && dy == 0.0) return null
+        val left = x(region.left) + inset
+        val right = x(region.right) - inset
+        val top = y(region.top) + inset
+        val bottom = y(region.bottom) - inset
+        if (left >= right || top >= bottom) return null
+        fun exit(p: Double, d: Double, low: Double, high: Double) = when {
+            d > 0 -> (high - p) / d
+            d < 0 -> (low - p) / d
+            else -> Double.POSITIVE_INFINITY
+        }
+        val t = min(exit(cx, dx, left, right), exit(cy, dy, top, bottom)).coerceAtLeast(0.0)
+        var ax = (cx + dx * t).coerceIn(left, right)
+        var ay = (cy + dy * t).coerceIn(top, bottom)
+        // The two overlay actions occupy the top right while the panels are hidden.
+        if (controls && ax > width - 11 * inset && ay < 7 * inset) {
+            if (ax == right && bottom >= 7 * inset) ay = 7 * inset
+            else ax = maxOf(left, width - 11 * inset)
+        }
+        return EdgeArrow(ax, ay, Math.toDegrees(kotlin.math.atan2(dx, -dy)).toFloat())
     }
 
     /** Ray from the actual visible image centre, including letterboxing and grid crop. */

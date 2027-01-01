@@ -28,6 +28,11 @@ import com.fishfy.wtmonitorterminal.domain.MarkerSide
 import com.fishfy.wtmonitorterminal.domain.Uv
 import com.fishfy.wtmonitorterminal.domain.WorldBounds
 import com.fishfy.wtmonitorterminal.domain.linkMarkers
+import com.fishfy.wtmonitorterminal.domain.LinkTracks
+import com.fishfy.wtmonitorterminal.domain.PlayerDirectory
+import com.fishfy.wtmonitorterminal.domain.ThreatScene
+import com.fishfy.wtmonitorterminal.domain.assessThreats
+import com.fishfy.wtmonitorterminal.settings.*
 import com.fishfy.wtmonitorterminal.ui.MapSymbols
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -215,6 +220,76 @@ class MapRenderStressTest {
         }
     }
 
+    @Test fun v4TracksAndWarningsAcrossFortyEightViews() {
+        val source = terrain()
+        val output = outputBitmap()
+        val image = source.asImageBitmap()
+        val scope = CanvasDrawScope()
+        val symbols = MapSymbols()
+        val dense = denseSnapshot()
+        val me = dense.players.first().copy(enemy = false)
+        val frame = dense.copy(version = 4, keyframe = false, players = listOf(me) + dense.players.drop(1),
+            rockets = dense.rockets.mapIndexed { i, row ->
+                if (i % 8 == 0) row.copy(trackingFlags = 1, targetEntityId = me.id) else row
+            })
+        val blank = AmmoOptions(speedOn = false, closureOn = false, distanceOn = false,
+            fields = FieldGroups(emptySet(), emptySet(), emptySet()))
+        val effects = LinkEffects()
+        val gc = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()
+        val allocation = (java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean)
+            ?.takeIf { it.isThreadAllocatedMemorySupported && it.isThreadAllocatedMemoryEnabled }
+        fun allocated() = allocation?.currentThreadAllocatedBytes ?: 0L
+        fun collections() = gc.sumOf { it.collectionCount }
+        val views = List(WARM_FRAMES) { viewport(Camera(.5, .5, 1.0 + it * .035)) }
+        var first: IntArray? = null
+        try {
+            for (enabled in listOf(false, true)) {
+                val options = InfoOptions(rockets = blank, bombs = blank, missileWarning = MissileWarning(enabled = enabled))
+                val tracks = LinkTracks()
+                val directory = PlayerDirectory()
+                val times = LongArray(WARM_FRAMES)
+                var bytes = 0L
+                val startGc = collections()
+                for (i in -3 until WARM_FRAMES) {
+                    val snap = frame.copy(seq = i + 4L)
+                    val now = snap.seq * 50L
+                    val before = allocated()
+                    val start = System.nanoTime()
+                    directory.accept(snap, 1, now, me.name!!, emptySet())
+                    val threats = assessThreats(snap, directory.identity.me, options)
+                    val markers = tracks.observe(snap, 1, now, BOUNDS, true, effects, directory,
+                        options = options, threats = threats)
+                    val scene = if (enabled) ThreatScene(tracks.selfPath(snap, 1, BOUNDS, me), ANCHOR_A,
+                        options.aimWarning,
+                        options.missileWarning) else null
+                    drawFrame(output, image, views[i.coerceAtLeast(0)], markers, scope, symbols, scene)
+                    val elapsed = System.nanoTime() - start
+                    if (i < 0) continue
+                    times[i] = elapsed
+                    bytes += allocated() - before
+                    assertEquals(TOTAL, markers.size)
+                    assertEquals(1, markers.count { it.kind == MarkerKind.SELF })
+                    assertEquals(1024, markers.count { it.kind == MarkerKind.ROCKET })
+                    assertEquals(128, threats.lockCount)
+                    assertEquals(if (enabled) 128 else 0, markers.count { it.missile != null })
+                    if (i == 0) {
+                        if (enabled) assertTrue(differentPixels(requireNotNull(first), pixels(output)) > 100)
+                        else first = pixels(output)
+                    }
+                }
+                assertTrue(tracks.tick(directory.receivedAt + 3000).isEmpty())
+                times.sort()
+                val perFrame = if (allocation == null) "unavailable" else (bytes / WARM_FRAMES).toString()
+                println("v4 host enabled=$enabled, median=${millis(times[WARM_FRAMES / 2])} ms, " +
+                    "p95=${millis(times[WARM_FRAMES * 95 / 100])} ms, bytes/frame=$perFrame, " +
+                    "GC=${collections() - startGc}, over16.7ms=${times.count { it > 16_700_000L }}/$WARM_FRAMES")
+            }
+        } finally {
+            output.recycle()
+            source.recycle()
+        }
+    }
+
     private fun assertFullPopulation(markers: List<MapMarker>) {
         assertEquals(TOTAL, markers.size)
         assertEquals(TOTAL, markers.map { it.point }.distinct().size)
@@ -264,7 +339,7 @@ class MapRenderStressTest {
                        type: String = "exp_tank") = Entity(
         slot = slot, id = 1_000L + slot, revision = 1L, enemy = enemy, state = 0,
         flags = 4, position = world(point), yaw = slot * 997 % 65536, velocity = null,
-        reload = null, protect = null, superTime = null, name = name, vehicle = null, type = type
+        protect = null, superTime = null, name = name, vehicle = null, type = type
     )
 
     private fun world(point: Uv) = Vec3(
@@ -282,7 +357,8 @@ class MapRenderStressTest {
         IMAGE_WIDTH, IMAGE_HEIGHT, camera)
 
     private fun drawFrame(target: Bitmap, image: ImageBitmap, view: MapViewport,
-                          markers: List<MapMarker>, scope: CanvasDrawScope, symbols: MapSymbols) {
+                          markers: List<MapMarker>, scope: CanvasDrawScope, symbols: MapSymbols,
+                          scene: ThreatScene? = null) {
         scope.draw(Density(1f, 1f), LayoutDirection.Ltr,
             Canvas(AndroidCanvas(target)), Size(WIDTH.toFloat(), HEIGHT.toFloat())) {
             drawRect(Color(LETTERBOX))
@@ -293,7 +369,7 @@ class MapRenderStressTest {
                     translate(view.x(0.0).toFloat(), view.y(0.0).toFloat())
                     scale(view.scale.toFloat(), view.scale.toFloat(), Offset.Zero)
                 }) { drawImage(image) }
-                symbols.draw(this, markers) { point ->
+                symbols.draw(this, markers, viewport = view, threats = scene, world = BOUNDS) { point ->
                     Offset(view.x(point.u).toFloat(), view.y(point.v).toFloat())
                 }
             }
@@ -375,7 +451,7 @@ class MapRenderStressTest {
     }
 
     private fun reportDirectory(): File {
-        val current = File(System.getProperty("user.dir")).canonicalFile
+        val current = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
         val module = when {
             File(current, "src/main/AndroidManifest.xml").isFile -> current
             File(current, "app/src/main/AndroidManifest.xml").isFile -> File(current, "app")

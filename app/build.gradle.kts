@@ -26,6 +26,9 @@ android {
     }
 
     buildFeatures { compose = true; buildConfig = true }
+    // Replay the same bytes in JVM and on-device tests without packaging them in the app.
+    sourceSets.getByName("androidTest").assets.directories.add("src/test/resources/frontend-v4")
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {

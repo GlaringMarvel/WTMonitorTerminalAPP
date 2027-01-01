@@ -20,6 +20,9 @@ class LocalSettings(context: Context) {
         it.getString("cid", null) ?: newClientId().also { id -> it.edit { putString("cid", id) } }
     }
 
+    var repairMessage by mutableStateOf("")
+        private set
+
     var value by mutableStateOf(load())
         private set
 
@@ -42,7 +45,7 @@ class LocalSettings(context: Context) {
 
     private fun load(): Preferences {
         val text = prefs.getString("json", null) ?: return Preferences()
-        return runCatching { readLocalJson(text).migrateCamera() }.getOrDefault(Preferences())
+        return runCatching { readLocalJson(text) { repairMessage += "$it " }.migrateCamera() }.getOrDefault(Preferences())
     }
 
     /** False means validation failed. The previous saved and observable values remain intact. */
@@ -68,6 +71,7 @@ class LocalSettings(context: Context) {
                 remove(MAP_PANELS_HIDDEN)
             }
         }
+        repairMessage = ""
         value = next
         if (resetWindow) mapWindow = MapWindowOptions()
         return true

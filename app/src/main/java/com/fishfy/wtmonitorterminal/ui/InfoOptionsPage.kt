@@ -26,7 +26,7 @@ private val distanceTenths = with(AmmoOptions.DISTANCE_KM_RANGE) {
 private enum class AmmoType(val caption: String) { ROCKET("火箭弹"), BOMB("炸弹") }
 private enum class Group(val caption: String) { NORMAL("默认"), QUICK("快捷"), CIRCLE("圈内") }
 
-private fun LocalSettings.updateInfo(transform: InfoOptions.() -> InfoOptions) =
+internal fun LocalSettings.updateInfo(transform: InfoOptions.() -> InfoOptions) =
     change { it.copy(info = it.info.transform()) }
 
 @Composable
@@ -48,6 +48,7 @@ internal fun PlayerInfoPage(terminal: TerminalModel, back: () -> Unit) {
         FieldEditor(info.players, defaults.players, PlayerField.entries, PlayerField::caption, info.circleEnabled) { edit ->
             settings.updateInfo { copy(players = players.edit()) }
         }
+        AimWarningSection(settings)
     }
 }
 
@@ -79,19 +80,22 @@ internal fun AmmoInfoPage(terminal: TerminalModel, back: () -> Unit) {
     var type by rememberSaveable { mutableStateOf(AmmoType.ROCKET) }
     val rocket = type == AmmoType.ROCKET
     val ammo = if (rocket) info.rockets else info.bombs
+    val showIcon = ammo.draw || rocket && info.missileWarning.enabled
     fun update(edit: AmmoOptions.() -> AmmoOptions) = settings.updateInfo {
         if (rocket) copy(rockets = rockets.edit()) else copy(bombs = bombs.edit())
     }
     ScrollPage("弹药显示与筛选", back) {
+        MissileWarningSection(settings)
+        SectionHeader("普通弹药")
         OptionTabs(AmmoType.entries, type, AmmoType::caption) { type = it }
         Panel {
             MapSwitch("绘制${type.caption}", ammo.draw) { update { copy(draw = it) } }
-            MapNumber("${type.caption}图标尺寸", ammo.iconSize, AmmoOptions.ICON_SIZE_RANGE, " dp", ammo.draw) {
+            MapNumber("${type.caption}图标尺寸", ammo.iconSize, AmmoOptions.ICON_SIZE_RANGE, " dp", showIcon) {
                 update { copy(iconSize = it) }
             }
         }
         OutlinedButton(onClick = { update { copy(iconSize = AmmoOptions.DEFAULT_ICON_SIZE) } },
-            enabled = ammo.draw && ammo.iconSize != AmmoOptions.DEFAULT_ICON_SIZE,
+            enabled = showIcon && ammo.iconSize != AmmoOptions.DEFAULT_ICON_SIZE,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)) {
             Text("恢复图标尺寸为 ${AmmoOptions.DEFAULT_ICON_SIZE} dp")
         }
@@ -114,14 +118,14 @@ internal fun AmmoInfoPage(terminal: TerminalModel, back: () -> Unit) {
         Hint("满足任一已开启的条件就隐藏。等于阈值或缺少数据时，该条件不生效。")
         SectionHeader("${type.caption}信息")
         val original = if (rocket) defaults.rockets.fields else defaults.bombs.fields
-        FieldEditor(ammo.fields, original, AmmoField.entries, AmmoField::caption, info.circleEnabled, ammo.draw) { edit ->
+        FieldEditor(ammo.fields, original, AmmoField.entries, AmmoField::caption, info.circleEnabled, showIcon) { edit ->
             update { copy(fields = fields.edit()) }
         }
     }
 }
 
 @Composable
-private fun <T> OptionTabs(options: List<T>, selected: T, caption: (T) -> String, select: (T) -> Unit) {
+internal fun <T> OptionTabs(options: List<T>, selected: T, caption: (T) -> String, select: (T) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup().padding(bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (option in options) {

@@ -17,16 +17,15 @@ class P5TargetInfoTest {
     private val allPlayers = FieldGroups(playerFields, playerFields, playerFields)
     private val allAmmo = FieldGroups(ammoFields, ammoFields, ammoFields)
     private val noFilters = AmmoOptions(speedOn = false, closureOn = false, distanceOn = false, fields = allAmmo)
-    private val me = Entity(0, 1, 1, false, 0, 0, zero, 0, Vec3(100f, 0f, 0f), null, null, null,
-        "me", "fighter", "exp_fighter")
+    private val me = Entity(0, 1, 1, false, 0, 0, zero, 0, Vec3(100f, 0f, 0f), protect = null, superTime = null,
+        name = "me", vehicle = "fighter", type = "exp_fighter")
     private val enemy = me.copy(slot = 1, id = 2, enemy = true, position = Vec3(300f, 400f, 0f), yaw = 16384,
-        velocity = Vec3(-3f, -4f, 0f), reload = 16, protect = 1, superTime = 1.25f,
+        velocity = Vec3(-3f, -4f, 0f), protect = 1, superTime = 1.25f,
         name = "Enemy\nPilot", vehicle = "F-16\r\nA")
     private val ammo = Munition(0, 3, 1, Vec3(1000f, 0f, 0f), Vec3(-480f, 0f, 0f), " AIM\n120 ")
 
     private fun info(row: Entity = enemy, own: Entity? = me, air: Boolean = true,
-                     fields: FieldGroups<PlayerField> = allPlayers, previous: TargetInfo? = null,
-                     now: Long = 1000) = requireNotNull(playerInfo(row, own, air, fields, previous, now))
+                     fields: FieldGroups<PlayerField> = allPlayers) = requireNotNull(playerInfo(row, own, air, fields))
 
     private fun block(row: Entity = enemy, own: Entity? = me, air: Boolean = true) =
         info(row, own, air).select(quick = false, inside = false)
@@ -36,13 +35,12 @@ class P5TargetInfoTest {
         requireNotNull(ammoInfo(row, own, air, options)).select(quick = false, inside = false)
 
     @Test fun onlyLiveEnemiesHavePlayerInformationAndDecodedNullsStayMissing() {
-        assertNull(playerInfo(enemy.copy(enemy = false), me, true, allPlayers, null, 0))
-        assertNull(playerInfo(enemy.copy(state = 255), me, true, allPlayers, null, 0))
-        assertNull(playerInfo(enemy.copy(position = Vec3(Float.NaN, 0f, 0f)), me, true, allPlayers, null, 0))
-        val missing = block(enemy.copy(yaw = null, reload = null, protect = null, superTime = null, velocity = null))
+        assertNull(playerInfo(enemy.copy(enemy = false), me, true, allPlayers))
+        assertNull(playerInfo(enemy.copy(state = 255), me, true, allPlayers))
+        assertNull(playerInfo(enemy.copy(position = Vec3(Float.NaN, 0f, 0f)), me, true, allPlayers))
+        val missing = block(enemy.copy(yaw = null, protect = null, superTime = null, velocity = null))
         assertEquals(listOf("Enemy Pilot", "F-16 A", "D:500m", "H:400m"), missing.lines)
         assertNull(missing.heading)
-        assertNull(missing.reloadAt(1000))
         assertFalse(missing.shield)
         assertNull(missing.protectionTime)
     }
@@ -51,7 +49,6 @@ class P5TargetInfoTest {
         val shown = block()
         assertEquals(listOf("Enemy Pilot", "F-16 A", "D:500m", "H:400m · V:18Km/h", "C:+234Km/h"), shown.lines)
         assertEquals(0f, requireNotNull(shown.heading), 0f)
-        assertEquals(1f, requireNotNull(shown.reloadAt(1000)), 0f)
         assertTrue(shown.shield)
         // Exactly representable 1.25 is rounded to even by Python's fixed-point formatting.
         assertEquals("1.2s", shown.protectionTime)
@@ -70,7 +67,6 @@ class P5TargetInfoTest {
         assertNull(empty.heading)
         assertFalse(empty.shield)
         assertNull(empty.protectionTime)
-        assertNull(empty.reloadAt(1000))
         assertSame(empty, shown.select(false, true))
         assertSame(shown.select(true, false), shown.select(true, false))
         val same = info()
@@ -84,11 +80,10 @@ class P5TargetInfoTest {
     }
 
     @Test fun validZeroValuesAreDifferentFromMissingAndProtectionPartsAreIndependent() {
-        val still = enemy.copy(position = zero, velocity = zero, yaw = 0, reload = 0, protect = 0, superTime = 0f)
+        val still = enemy.copy(position = zero, velocity = zero, yaw = 0, protect = 0, superTime = 0f)
         val shown = block(still)
         assertEquals(listOf("Enemy Pilot", "F-16 A", "D:0m", "H:0m · V:0Km/h"), shown.lines)
         assertEquals(90f, requireNotNull(shown.heading), 0f)
-        assertNull(shown.reloadAt(1000))
         assertFalse(shown.shield)
         assertNull(shown.protectionTime)
         assertTrue(block(still.copy(protect = 1)).shield)
@@ -152,31 +147,6 @@ class P5TargetInfoTest {
         assertTrue(block(nearKm).lines.contains("D:1.00km"))
         assertTrue(ammoBlock(ammo.copy(position = nearKm.position)).lines.contains("D:1000m"))
         assertTrue(ammoBlock(ammo.copy(position = Vec3(1000f, 0f, 0f))).lines.contains("D:1.00km"))
-    }
-
-    @Test fun reloadTransitionsLast150MillisecondsAndEarlyFramesStartAtTheVisualValue() {
-        val first = info(row = enemy.copy(reload = 16), now = 1000)
-        assertEquals(0L, first.animationEnd)
-        val changed = info(row = enemy.copy(reload = 8), previous = first, now = 1100)
-        assertEquals(1250L, changed.animationEnd)
-        assertEquals(1f, requireNotNull(changed.select(false, false).reloadAt(1090)), 0f)
-        assertEquals(1f, requireNotNull(changed.select(false, false).reloadAt(1100)), 0f)
-        assertEquals(.75f, requireNotNull(changed.select(false, false).reloadAt(1175)), .00001f)
-        assertEquals(.5f, requireNotNull(changed.select(false, false).reloadAt(1250)), 0f)
-        assertEquals(.5f, requireNotNull(changed.select(false, false).reloadAt(5000)), 0f)
-        val repeated = info(row = enemy.copy(reload = 8), previous = changed, now = 1150)
-        assertEquals(1250L, repeated.animationEnd)
-        assertEquals(.75f, requireNotNull(repeated.select(false, false).reloadAt(1175)), .00001f)
-        val early = info(row = enemy.copy(reload = 24), previous = changed, now = 1175)
-        assertEquals(.75f, requireNotNull(early.select(false, false).reloadAt(1175)), .00001f)
-        assertEquals(1.125f, requireNotNull(early.select(false, false).reloadAt(1250)), .00001f)
-        assertEquals(1.5f, requireNotNull(early.select(false, false).reloadAt(1325)), .00001f)
-        assertEquals(1.5f, requireNotNull(info(row = enemy.copy(reload = 255)).select(false, false).reloadAt(1000)), 0f)
-        val hidden = info(row = enemy.copy(reload = 0), previous = early, now = 1200)
-        assertNull(hidden.select(false, false).reloadAt(1200))
-        assertEquals(0L, hidden.animationEnd)
-        val restored = info(previous = hidden, now = 1210)
-        assertEquals(1f, requireNotNull(restored.select(false, false).reloadAt(1210)), 0f)
     }
 
     @Test fun ammunitionUsesFullThreeDimensionalSpeedHeightDistanceAndSignedClosure() {

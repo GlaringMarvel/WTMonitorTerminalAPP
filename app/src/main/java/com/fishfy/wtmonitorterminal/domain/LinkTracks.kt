@@ -24,13 +24,15 @@ internal class LinkTracks {
     private var full = false
     private var effects = LinkEffects()
     private var options = InfoOptions()
-    private var stale = false
+    private var assessment = ThreatAssessment.UNAVAILABLE
+    private var expiredFrame: Snapshot? = null
+    private var expiredStream = 0L
     private var self: Entity? = null
 
     fun breakSelfPath() { self = null }
 
     fun selfPath(frame: Snapshot, stream: Long, bounds: WorldBounds, me: Entity): MapMarker? {
-        if (!full || stale || this.frame !== frame || this.stream != stream || this.bounds != bounds ||
+        if (!full || this.frame !== frame || this.stream != stream || this.bounds != bounds ||
             self !== me || me.id == 0L) return null
         return paths[Key(MarkerKind.PLAYER, me.id)]?.takeIf { it.kind == MarkerKind.SELF }
     }
@@ -52,9 +54,9 @@ internal class LinkTracks {
     /** 切图时由调用方挡住旧帧，等下一份有效数据；本局目录和标记不属于地图。 */
     fun clearView() {
         self = null
+        assessment = ThreatAssessment.UNAVAILABLE
         frame = null
         bounds = null
-        stale = false
         roster = emptyMap()
         left.clear()
         rows = emptyMap()
@@ -66,40 +68,57 @@ internal class LinkTracks {
         publish()
     }
 
-    fun boundary() = clearView()
+    fun boundary() {
+        expiredFrame = null
+        clearView()
+    }
+
+    private fun invalidate(frame: Snapshot, stream: Long): List<MapMarker> {
+        expiredFrame = frame
+        expiredStream = stream
+        if (this.frame != null) clearView()
+        return markers
+    }
 
     fun observe(
         frame: Snapshot, stream: Long, now: Long, bounds: WorldBounds, full: Boolean,
         effects: LinkEffects, directory: PlayerDirectory, stale: Boolean = false,
-        options: InfoOptions = this.options
+        options: InfoOptions = this.options, threats: ThreatAssessment = ThreatAssessment.UNAVAILABLE
     ): List<MapMarker> {
+        val synced = directory.frame === frame && directory.stream == stream
+        val rejected = expiredFrame
+        if (stale || synced && (directory.stale || now - directory.receivedAt !in 0L until STALE_MS) ||
+            rejected != null && expiredStream == stream && rejected.sameFeed(frame) && rejected.seq == frame.seq)
+            return invalidate(frame, stream)
+        expiredFrame = null
+        if (this.frame != null && (frame.seq != this.frame?.seq && now - receivedAt >= STALE_MS)) clearView()
         if (!bounds.valid || this.bounds != bounds || epoch != directory.epoch ||
-            frame.seq < (this.frame?.seq ?: frame.seq)) clearView()
+            this.frame?.let { stream != this.stream || !frame.sameFeed(it) || frame.seq < it.seq } == true) clearView()
         if (!bounds.valid) return markers
 
         val before = this.frame
-        val change = before != null && (stream != this.stream || !frame.sameFeed(before))
-        val fresh = before == null || change || frame.seq != before.seq
+        val fresh = before == null || frame.seq != before.seq
+        if (!fresh && now - receivedAt !in 0L until STALE_MS) return invalidate(frame, stream)
         val modeSwitch = this.full != full
-        val synced = directory.frame === frame && directory.stream == stream
         val version = if (synced) directory.version else -1L
-        val expired = stale || synced && directory.stale
-        if (!fresh && !modeSwitch && this.effects == effects && this.options == options && directoryVersion == version) {
-            return tick(now, expired)
+        if (!fresh && !modeSwitch && assessment === threats && this.effects == effects && this.options == options && directoryVersion == version) {
+            return tick(now)
         }
 
         expire(now)
         val time = if (!fresh) receivedAt else if (synced) directory.receivedAt else now
-        val events = fresh && before != null && !change && !modeSwitch
+        val events = fresh && before != null && !modeSwitch
         val continuous = events && time - receivedAt in 0L..2000L
-        // 同一帧切换绘制方式或纯图标效果时，复用信息块，不重排文字或中断装填。
-        val sameFrame = !fresh && before === frame && version == directoryVersion && !this.stale
+        // 同一帧切换绘制方式或纯图标效果时，复用信息块，不重排文字。
+        val sameFrame = !fresh && before === frame && version == directoryVersion
         val reusePlayers = sameFrame && this.options.players == options.players
-        val reuseRockets = sameFrame && this.options.rockets == options.rockets
+        val reuseRockets = sameFrame && this.options.rockets == options.rockets &&
+            this.options.missileWarning.enabled == options.missileWarning.enabled && assessment === threats
+        assessment = threats
         val reuseBombs = sameFrame && this.options.bombs == options.bombs
-        val existing = if (change) emptyMap() else paths
-        if (modeSwitch || change) paths = emptyMap()
-        if (change || frame.fallback) {
+        val existing = paths
+        if (modeSwitch) paths = emptyMap()
+        if (frame.fallback) {
             last.clear()
             ghosts.clear()
         }
@@ -113,8 +132,6 @@ internal class LinkTracks {
             }
         }
 
-        val previousExpired = this.stale
-        this.stale = expired || !fresh && this.stale || now - time >= STALE_MS
         this.effects = effects
         this.options = options
         // 8111 模式也用同一份玩家帧算距离，绝不混用另一数据源的位置。
@@ -127,7 +144,7 @@ internal class LinkTracks {
             val path = paths[key]?.takeIf { previous ->
                 if (marker.kind != MarkerKind.SELF) previous.kind != MarkerKind.SELF
                 else previous.kind == MarkerKind.SELF && self != null && me != null &&
-                    self?.id == me.id && self?.name == me.name && !previousExpired &&
+                    self?.id == me.id && self?.name == me.name &&
                     (!fresh || previous.point.inside) && time - receivedAt in 0L until STALE_MS
             }
             // 同帧改昵称、标记、设置时只换外观，不重启过渡。
@@ -137,10 +154,10 @@ internal class LinkTracks {
             if (visible) output.add(dot)
         }
 
-        fun entity(raw: Entity, part: MarkerKind, info: PlayerRow? = null) {
+        fun entity(raw: Entity, part: MarkerKind, info: PlayerRow? = null, aim: GunAim? = null) {
             if (!full && !raw.enemy) return
             val key = if (raw.id == 0L) null else Key(part, raw.id)
-            val old = if (change) null else rows[key]
+            val old = rows[key]
             // 同一版 META 短暂缺失只补图标资料，不补玩家目录、文字或跨流的状态。
             val row = if (old != null && old.revision == raw.revision && raw.type.isNullOrEmpty()) {
                 raw.copy(name = raw.name.orEmpty().ifEmpty { old.name },
@@ -148,17 +165,19 @@ internal class LinkTracks {
             } else raw
             if (part == MarkerKind.UNIT && row.name in left) return
             val point = bounds.project(row.position)
-            val dot = row.linkMarker(point, part, info, stale = this.stale, arrows = effects.edgeArrows, raw = raw)
+            val dot = row.linkMarker(point, part, info, arrows = effects.edgeArrows, raw = raw)
             if (dot != null) {
                 val previous = existing[key]
                 val angle = dot.angle ?: if (dot.kind == MarkerKind.SELF && previous?.kind == MarkerKind.SELF)
                     previous.angle else null
                 val details = when {
-                    !raw.enemy || this.stale -> null
+                    !raw.enemy -> null
                     reusePlayers && previous?.info != null -> previous.info
-                    else -> playerInfo(raw, me, frame.air, options.players, if (previousExpired) null else previous?.info, time)
+                    else -> playerInfo(raw, me, frame.air, options.players)
                 }
-                track(key, if (details == null && angle == dot.angle) dot else dot.copy(angle = angle, info = details))
+                val alpha = if (options.aimWarning.enabled) aim?.alpha ?: 0f else 0f
+                track(key, if (details == null && angle == dot.angle && alpha == 0f) dot
+                    else dot.copy(angle = angle, info = details, aimAlpha = alpha))
             }
             if (key == null) return
             nextRows[key] = row
@@ -180,7 +199,7 @@ internal class LinkTracks {
             }
         }
 
-        fun ammo(row: Munition, part: MarkerKind) {
+        fun ammo(row: Munition, part: MarkerKind, threat: RocketThreat? = null) {
             if (!row.position.finite) return
             val point = bounds.project(row.position)
             if (!point.u.isFinite() || !point.v.isFinite()) return
@@ -188,20 +207,23 @@ internal class LinkTracks {
             val previous = existing[key]
             val heading = ammoHeading(row.velocity, previous?.angle)
             val rocket = part == MarkerKind.ROCKET
+            val warning = threat?.takeIf { options.missileWarning.enabled && it.level != ThreatLevel.NONE &&
+                (it.strong || options.missileWarning.outer && options.missileWarning.lines) }
             val reuse = if (rocket) reuseRockets else reuseBombs
             val details = if (reuse && previous != null) previous.info
-                else ammoInfo(row, me, frame.air, if (rocket) options.rockets else options.bombs)
+                else ammoInfo(row, me, frame.air, if (rocket) options.rockets else options.bombs,
+                    force = warning?.strong == true, knownDistance = threat?.distance)
             // 隐藏不截断轨迹，重新显示时从当前位置接续。零号不进入 paths。
             track(key, MapMarker(point, part, MarkerSide.AMMO, angle = heading, link = true,
-                info = if (this.stale) null else details), visible = details != null)
+                info = details, missile = warning), visible = details != null)
         }
 
         frame.players.forEachIndexed { i, row ->
-            entity(row, MarkerKind.PLAYER, if (full && synced) directory.rows[i] else null)
+            entity(row, MarkerKind.PLAYER, if (full && synced) directory.rows[i] else null, threats.guns.getOrNull(i))
         }
         if (!frame.fallback) {
             frame.units.forEach { entity(it, MarkerKind.UNIT) }
-            frame.rockets.forEach { ammo(it, MarkerKind.ROCKET) }
+            frame.rockets.forEachIndexed { i, row -> ammo(row, MarkerKind.ROCKET, threats.rockets.getOrNull(i)) }
             frame.bombs.forEach { ammo(it, MarkerKind.BOMB) }
         }
         // 空快照会自然收掉所有路径、可画缓存和残影；无新帧只走 tick。
@@ -209,7 +231,7 @@ internal class LinkTracks {
         last.keys.retainAll(nextRows.keys)
         if (events) ghosts.values.forEach { if (it.step < 20) it.step++ }
         this.frame = frame
-        self = me?.takeIf { full && !this.stale && it.hasLivePosition }
+        self = me?.takeIf { full && it.hasLivePosition }
         this.stream = stream
         this.receivedAt = time
         this.epoch = directory.epoch
@@ -250,14 +272,9 @@ internal class LinkTracks {
 
     /** 没有新帧也会超时；过期后即使连接标签恢复，也必须等新快照才能恢复文字和箭头。 */
     fun tick(now: Long, stale: Boolean = false): List<MapMarker> {
-        if (frame == null) return markers
-        val dirty = expire(now)
-        if (!this.stale && (stale || now - receivedAt >= STALE_MS)) {
-            this.stale = true
-            live = live.map { if (it.edge || it.label.isNotEmpty() || it.info != null)
-                it.copy(edge = false, label = "", info = null) else it }
-        } else if (!dirty) return markers
-        return publish()
+        val current = frame ?: return markers
+        if (stale || now - receivedAt !in 0L until STALE_MS) return invalidate(current, stream)
+        return if (expire(now)) publish() else markers
     }
 
     private fun expire(now: Long): Boolean {

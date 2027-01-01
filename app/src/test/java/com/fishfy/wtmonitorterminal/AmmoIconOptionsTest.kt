@@ -12,11 +12,10 @@ class AmmoIconOptionsTest {
         bombs = defaults.bombs.copy(iconSize = 48, closureOn = true, minClosure = -10)
     ))
 
-    private fun full(version: Int) = JSONObject(if (version == 1) configured.toLocalJson()
-        else exportConfig(configured, ConfigKind.FULL))
+    private fun full(version: Int) = JSONObject(if (version < 3) configured.legacyJson(version) else configured.toLocalJson())
 
     @Test fun bothBoundsRoundTripAndMissingSizesUseDefaultsInLegacyAndCurrentBackups() {
-        for (version in listOf(1, 2)) {
+        for (version in listOf(1, 2, 3)) {
             val root = full(version)
             val info = root.getJSONObject("info")
             assertEquals(6, info.getJSONObject("rockets").getInt("icon_size"))
@@ -35,7 +34,7 @@ class AmmoIconOptionsTest {
     }
 
     @Test fun invalidSizeRepairsOnlyItsLocalValueAndFailsImportEvenWhenDrawingIsDisabled() {
-        for (version in listOf(1, 2)) for (key in listOf("rockets", "bombs")) {
+        for (version in listOf(1, 2, 3)) for (key in listOf("rockets", "bombs")) {
             val root = full(version)
             root.getJSONObject("info").getJSONObject(key).put("icon_size", "BAD_SIZE")
             val info = configured.info

@@ -18,7 +18,7 @@ class P6SettingsTest {
         effects = LinkEffects(true, true, true, true, true, 1800, 5, 600, 6, 48, 0, 100),
         display = MapDisplay(false, false, false, false, false, false, true, true, false, true, 10.0, 30, 50),
         info = InfoOptions(
-            players = FieldGroups(emptySet(), setOf(PlayerField.RELOAD), setOf(PlayerField.HEADING)),
+            players = FieldGroups(emptySet(), setOf(PlayerField.PROTECTION), setOf(PlayerField.HEADING)),
             rockets = AmmoOptions(false, false, false, false, 0, -5000, 0.1,
                 FieldGroups(setOf(AmmoField.ALTITUDE), emptySet(), setOf(AmmoField.MACH))),
             bombs = AmmoOptions(true, true, true, true, 5000, 5000, 500.0,
@@ -29,6 +29,43 @@ class P6SettingsTest {
     )
 
     private fun full(value: Preferences = configured) = JSONObject(exportConfig(value, ConfigKind.FULL))
+
+    @Test fun retiredFieldMigrationIsScopedToPlayersAndPreservesOtherPreferences() {
+        val ranges = ThreatRanges(6.0, 9.0, 18.0, 2.0, 3.0, 9.0)
+        val both = configured.copy(frpLink = link.copy(host = "direct.invalid"),
+            linkFollow = LinkFollowOptions(true, 7, 2.5),
+            info = configured.info.copy(aimWarning = AimWarning(enabled = true),
+                missileWarning = MissileWarning(enabled = true, ground = ranges, air = ranges.copy(outer = 900.0))))
+        val fields = FieldGroups(setOf(PlayerField.PLAYER, PlayerField.PROTECTION), emptySet(), emptySet())
+        for (version in 1..3) {
+            val source = if (version == 3) full(both) else full(configured).asLegacy(version)
+            val original = parse(source, both).next
+            val groups = source.getJSONObject("info").getJSONObject("players")
+            groups.put("normal", JSONArray(listOf("PLAYER", "RELOAD", "PROTECTION")))
+                .put("quick", JSONArray(listOf("RELOAD"))).put("circle", JSONArray())
+            val migrated = parse(source, both)
+            assertEquals(version, migrated.sourceVersion)
+            assertEquals(original.copy(info = original.info.copy(players = fields)), migrated.next)
+            assertEquals(both.frpLink, migrated.next.frpLink)
+            val exported = exportConfig(migrated.next, ConfigKind.FULL)
+            assertFalse(exported.contains("RELOAD"))
+            assertEquals(migrated.next, readLocalJson(exported))
+            if (version >= 2) {
+                val local = readLocalJson(source.toString())
+                assertEquals(if (version == 2) migrated.next.copy(frpLink = null) else migrated.next, local)
+            }
+            groups.put("quick", JSONArray(listOf("RELOAD", "UNKNOWN")))
+            rejected(source.toString())
+            groups.put("quick", JSONArray(listOf("reload")))
+            rejected(source.toString())
+        }
+        for (name in listOf("rockets", "bombs")) {
+            val bad = full(both)
+            bad.getJSONObject("info").getJSONObject(name).getJSONObject("fields")
+                .put("circle", JSONArray(listOf("RELOAD")))
+            rejected(bad.toString())
+        }
+    }
 
     @Test fun portableLinkFollowIsOptionalCompleteAndIndependentOfTheSavedCamera() {
         assertFalse(full().has("link_follow"))
@@ -93,7 +130,7 @@ class P6SettingsTest {
             assertFalse(summary.contains(configured.nickname))
         }
         assertFalse(preview.toString().contains(secret))
-        assertTrue(preview.summary.contains("连接密钥已变更"))
+        assertTrue(preview.summary.contains("Hub 连接密钥已变更"))
     }
 
     @Test fun connectionMergeIsFieldBasedAndPreservesLocalIdentityDisplayAndOptionalGameAddress() {
@@ -109,7 +146,7 @@ class P6SettingsTest {
         val keep = prepareConfig(connection, configured)
         assertEquals(configured.copy(link = source.link), keep.next)
         assertTrue(keep.summary.contains("8111 地址保持不变"))
-        assertTrue(keep.summary.contains("连接密钥已变更"))
+        assertTrue(keep.summary.contains("Hub 连接密钥已变更"))
         assertEquals(configured.copy(link = source.link, gameHost = source.gameHost),
             prepareConfig(connection, configured, useGameHost = true).next)
         val names = JSONObject(connection).keys().asSequence().toSet()
@@ -131,7 +168,7 @@ class P6SettingsTest {
     }
 
     @Test fun v1MigrationAddsDefaultsAndPreservesEveryValidExistingField() {
-        val original = full().apply { put("schemaVersion", 1); remove("follow_system_theme"); remove("map_update_url") }
+        val original = full().asLegacy().apply { remove("follow_system_theme"); remove("map_update_url") }
         val migrated = parse(original)
         assertEquals(1, migrated.sourceVersion)
         assertEquals(configured.copy(followSystemTheme = false, mapUpdateUrl = ""), migrated.next)
@@ -146,7 +183,7 @@ class P6SettingsTest {
         assertThrows(IllegalArgumentException::class.java) {
             readProfile(exportConfig(configured, ConfigKind.CONNECTION).toByteArray())
         }
-        rejected(full().put("schemaVersion", 3).toString())
+        rejected(full().put("schemaVersion", 4).toString())
         rejected(full().put("schemaVersion", 2.0).toString().replace("\"schemaVersion\":2", "\"schemaVersion\":2.0"))
         rejected(full().put("kind", "desktop").toString())
     }
@@ -182,7 +219,7 @@ class P6SettingsTest {
             if (listOf(crop, follow, zoom).count { it } > 1) {
                 assertTrue(rejected(json.toString()).message.orEmpty().contains("固定裁切"))
             } else assertEquals(expected, parse(json).next)
-            assertEquals(expected, parse(json.put("schemaVersion", 1)).next)
+            assertEquals(expected, parse(json.asLegacy()).next)
         }
         val legacy = prepareConfig("""{"kind":"full","schemaVersion":1,"fixed_crop":true}""", Preferences()).next
         assertTrue(legacy.fixedCrop)

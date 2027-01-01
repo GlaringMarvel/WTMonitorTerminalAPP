@@ -93,9 +93,9 @@ class ProfileTest {
 
     @Test fun mapPreferencesSurviveWhileRuntimeChoicesRemainOutsideConfiguration() {
         val before = Preferences(nickname = "myself", mapSource = MapSource.AIR, fullMap = false, fixedCrop = true)
-        val text = before.toLocalJson()
+        val text = before.legacyJson()
         assertEquals(before, readLocalJson(text))
-        val original = JSONObject(Preferences().toLocalJson()).apply {
+        val original = JSONObject(Preferences().legacyJson()).apply {
             remove("map_source"); remove("full_map"); remove("fixed_crop")
         }
         assertEquals(Preferences(), readLocalJson(original.toString()))

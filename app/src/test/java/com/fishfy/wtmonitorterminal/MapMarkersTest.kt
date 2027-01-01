@@ -31,7 +31,7 @@ private fun markerEntity(
     id: Long = 1, name: String? = "enemy", enemy: Boolean = true, state: Int = 0,
     type: String? = "exp_tank", position: Vec3 = Vec3(100f, 20f, 200f), yaw: Int? = null
 ) = Entity(id.toInt(), id, 1, enemy, state, 0, position, yaw, null,
-    null, null, null, name, "vehicle-$id", type)
+    protect = null, superTime = null, name = name, vehicle = "vehicle-$id", type = type)
 
 private fun markerAmmo(id: Long = 1, position: Vec3 = Vec3(100f, 20f, 200f)) =
     Munition(id.toInt(), id, 1, position, Vec3(0f, 0f, 0f), "ammo-$id")
@@ -323,13 +323,13 @@ class MapMarkersTest {
         }
     }
 
-    @Test fun staleRetainsIconsButClearsAllTextAndFallbackUsesPlayersOnly() {
+    @Test fun staleClearsAllIconsAndFallbackUsesPlayersOnly() {
         val data = markerSnapshot(players = listOf(markerEntity()), units = listOf(markerEntity(2)),
             rockets = listOf(markerAmmo()), bombs = listOf(markerAmmo()))
         val fresh = link(data)
         val stale = link(data, stale = true)
-        assertEquals(fresh.map { it.copy(label = "") }, stale)
-        assertEquals(4, stale.size)
+        assertTrue(stale.isEmpty())
+        assertEquals(4, fresh.size)
         assertEquals(1, link(data.copy(fallback = true)).size)
     }
 

@@ -58,7 +58,7 @@ fun SettingsPage(terminal: TerminalModel, open: (Detail) -> Unit) {
         }
         SectionHeader("数据链")
         Panel {
-            Entry(Glyph.Radio, "连接与网络状态", if (p.link == null) "未配置" else link.short, { open(Detail.Link) })
+            Entry(Glyph.Radio, "连接与网络状态", if (!p.hasLink) "未配置" else "${link.source.caption} · ${link.short}", { open(Detail.Link) })
             DividerLine()
             Entry(Glyph.Map, "地图设置", if (p.fullMap) "完全数据链" else "8111 绘制", { open(Detail.MapSettings) })
             DividerLine()

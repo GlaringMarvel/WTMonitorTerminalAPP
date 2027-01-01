@@ -36,6 +36,8 @@ internal data class MapMarker(
     val ghostOpacity: Float = 1f,
     val heading: Float? = null, // 8111 地面单位的方向环，不旋转图标
     val info: TargetInfo? = null,
+    val missile: RocketThreat? = null,
+    val aimAlpha: Float = 0f,
     val zoneSweep: MarkerSide? = null // 非空只表示争夺扇区的颜色，不表示归属。
 ) {
     fun positionAt(now: Long): Uv {
@@ -232,7 +234,7 @@ internal fun Entity.linkMarker(
 internal fun linkMarkers(
     snapshot: Snapshot, bounds: WorldBounds, nickname: String, full: Boolean, stale: Boolean
 ): List<MapMarker> {
-    if (!bounds.valid) return emptyList()
+    if (stale || !bounds.valid) return emptyList()
     val otherCount = if (snapshot.fallback) 0 else snapshot.units.size + snapshot.rockets.size + snapshot.bombs.size
     val output = ArrayList<MapMarker>(snapshot.players.size + otherCount)
     // 先在同帧完整友军玩家中判定唯一性，再检查生存，不能让另一名相似昵称的玩家顶替阵亡本人。

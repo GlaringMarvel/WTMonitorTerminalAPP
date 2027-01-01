@@ -5,8 +5,12 @@ import org.json.JSONObject
 
 enum class PlayerField(val caption: String) {
     PLAYER("玩家 ID"), VEHICLE("载具型号"), DISTANCE("与本人距离"), ALTITUDE("高度"),
-    HEADING("载具朝向"), RELOAD("装填时间"), PROTECTION("无敌保护"), SPEED("速度"), CLOSURE("接近率")
+    HEADING("车体朝向"), GUN_HEADING("炮口朝向"),
+    // RELOAD("装填时间"),  // 布局 2 停用，三组开关和默认值都由 entries 生成。
+    PROTECTION("无敌保护"), SPEED("速度"), CLOSURE("接近率")
 }
+
+internal val retiredPlayerFields = setOf("RELOAD")
 
 enum class AmmoField(val caption: String) {
     MODEL("型号"), DISTANCE("距离"), ALTITUDE("高度"), MACH("马赫速度"), CLOSURE("接近率")
@@ -58,7 +62,9 @@ data class InfoOptions(
     val radiusPercent: Int = 15,
     val hold: Boolean = false,
     val priority: QuickPriority = QuickPriority.BALANCED,
-    val collapsed: Boolean = false
+    val collapsed: Boolean = false,
+    val aimWarning: AimWarning = AimWarning(),
+    val missileWarning: MissileWarning = MissileWarning()
 ) {
     companion object {
         val RADIUS_RANGE = 5..50
@@ -72,6 +78,8 @@ data class InfoOptions(
 }
 
 internal fun InfoOptions.toJson() = JSONObject().apply {
+    put("aim_warning", aimWarning.toJson())
+    put("missile_warning", missileWarning.toJson())
     put("players", players.toJson())
     put("rockets", rockets.toJson())
     put("bombs", bombs.toJson())
@@ -104,7 +112,7 @@ internal fun readInfoOptions(json: JSONObject?): InfoOptions {
     val defaults = InfoOptions()
     if (json == null) return defaults
     return InfoOptions(
-        players = json.readGroups("players", defaults.players, PlayerField.entries),
+        players = json.readGroups("players", defaults.players, PlayerField.entries, retiredPlayerFields),
         rockets = json.readAmmo("rockets", defaults.rockets),
         bombs = json.readAmmo("bombs", defaults.bombs),
         circleEnabled = json.booleanOr("circle_enabled", defaults.circleEnabled),
@@ -131,18 +139,16 @@ private fun JSONObject.readAmmo(key: String, defaults: AmmoOptions): AmmoOptions
 }
 
 private fun <T : Enum<T>> JSONObject.readGroups(
-    key: String, defaults: FieldGroups<T>, entries: List<T>
+    key: String, defaults: FieldGroups<T>, entries: List<T>, retired: Set<String> = emptySet()
 ): FieldGroups<T> {
     val groups = optJSONObject(key) ?: return defaults
     fun read(name: String, fallback: Set<T>): Set<T> {
         val array = groups.optJSONArray(name) ?: return fallback
-        // [] explicitly requests icon-only display. A nonempty but unreadable array does not.
-        if (array.length() == 0) return emptySet()
-        val fields = buildSet<T> {
-            for (i in 0 until array.length()) {
-                val value = array.opt(i) as? String ?: continue
-                entries.firstOrNull { it.name == value }?.let(::add)
-            }
+        // 只选了已停用字段等同于显式空组。其他不可读的非空组仍按原规则回退。
+        val values = List(array.length()) { array.opt(it) }.filterNot { it is String && it in retired }
+        if (values.isEmpty()) return emptySet()
+        val fields = buildSet {
+            for (value in values) entries.firstOrNull { it.name == value }?.let(::add)
         }
         return fields.ifEmpty { fallback }
     }

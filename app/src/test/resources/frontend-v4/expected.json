@@ -1,0 +1,5433 @@
+{
+  "01-ground-v4.bin": {
+    "wire_bytes": 374,
+    "sha256": "ea4f01eefa23ebae83d87b27bd0e18bbe5b26da1ccafb9a7f8f39b785a6effeb",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 117,
+        "wire_bytes": 257,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 251,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 113,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 1,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 166,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 215,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 1,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 8000.0,
+                "e_m": 5.0
+              },
+              {
+                "rocket_id": 4,
+                "level": "outer_q",
+                "rgb": [
+                  0,
+                  255,
+                  255
+                ],
+                "d_m": 30000.0,
+                "e_m": 750.0
+              }
+            ],
+            "guns": [
+              {
+                "entity_id": 2,
+                "horizontal": true,
+                "rho": 0.0,
+                "strength": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "02-ground-v4-lz4.bin": {
+    "wire_bytes": 320,
+    "sha256": "d3235749a1851e22c79d23f2382d3c15e67fca2bc79b3c5b630c396e12523187",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": true,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 117,
+        "wire_bytes": 203,
+        "type": 19,
+        "flags": 128,
+        "raw_payload_bytes": 251,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 113,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 1,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 166,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 215,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 1,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 8000.0,
+                "e_m": 5.0
+              },
+              {
+                "rocket_id": 4,
+                "level": "outer_q",
+                "rgb": [
+                  0,
+                  255,
+                  255
+                ],
+                "d_m": 30000.0,
+                "e_m": 750.0
+              }
+            ],
+            "guns": [
+              {
+                "entity_id": 2,
+                "horizontal": true,
+                "rho": 0.0,
+                "strength": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "03-withdraw-v4.bin": {
+    "wire_bytes": 728,
+    "sha256": "f973cb7e305cb33e091e3aa4121867a704e35afb4da20a5cee7939614e0fa304",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": true,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 117,
+        "wire_bytes": 203,
+        "type": 19,
+        "flags": 128,
+        "raw_payload_bytes": 251,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 113,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 1,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 166,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 215,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 1,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 8000.0,
+                "e_m": 5.0
+              },
+              {
+                "rocket_id": 4,
+                "level": "outer_q",
+                "rgb": [
+                  0,
+                  255,
+                  255
+                ],
+                "d_m": 30000.0,
+                "e_m": 750.0
+              }
+            ],
+            "guns": [
+              {
+                "entity_id": 2,
+                "horizontal": true,
+                "rho": 0.0,
+                "strength": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 320,
+        "wire_bytes": 189,
+        "type": 19,
+        "flags": 128,
+        "raw_payload_bytes": 235,
+        "header": {
+          "version": 4,
+          "snap_flags": 0,
+          "seq": 2,
+          "time_ms": 1700000000210,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 101,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          },
+          {
+            "offset": 150,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 199,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 0,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "near_q",
+                "rgb": [
+                  255,
+                  71,
+                  63
+                ],
+                "d_m": 8000.0,
+                "e_m": 5.0
+              },
+              {
+                "rocket_id": 4,
+                "level": "outer_q",
+                "rgb": [
+                  0,
+                  255,
+                  255
+                ],
+                "d_m": 30000.0,
+                "e_m": 750.0
+              }
+            ],
+            "guns": []
+          }
+        ]
+      },
+      {
+        "wire_offset": 509,
+        "wire_bytes": 180,
+        "type": 19,
+        "flags": 128,
+        "raw_payload_bytes": 223,
+        "header": {
+          "version": 4,
+          "snap_flags": 0,
+          "seq": 3,
+          "time_ms": 1700000000220,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 101,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 0,
+            "target_entity_id": null,
+            "reference_point": null,
+            "row_bytes": 37
+          },
+          {
+            "offset": 138,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 187,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 0,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "none",
+                "rgb": null,
+                "d_m": 8000.0,
+                "e_m": null
+              },
+              {
+                "rocket_id": 4,
+                "level": "outer_q",
+                "rgb": [
+                  0,
+                  255,
+                  255
+                ],
+                "d_m": 30000.0,
+                "e_m": 750.0
+              }
+            ],
+            "guns": []
+          }
+        ]
+      },
+      {
+        "wire_offset": 689,
+        "wire_bytes": 39,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 33,
+        "header": {
+          "version": 4,
+          "snap_flags": 0,
+          "seq": 4,
+          "time_ms": 1700000000230,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "players": [],
+        "units": [],
+        "rockets": [],
+        "bombs": [],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": null,
+            "lock_count": null,
+            "rockets": [],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "04-air-u32-v4.bin": {
+    "wire_bytes": 246,
+    "sha256": "52629ad5e1561cf4262a88b28abe797fbeaa32ef10c1171a123c6bbd8bcb2e73",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 71,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 65,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3663262676,
+            "strings": [
+              "TEST C"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3646485057,
+            "strings": [
+              "TEST D"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 71,
+        "wire_bytes": 175,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 169,
+        "header": {
+          "version": 4,
+          "snap_flags": 5,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 1,
+          "revision": 8,
+          "counts": [
+            1,
+            0,
+            2,
+            0
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 2147483650,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 5,
+            "pos": [
+              -20.0,
+              2000.0,
+              -30.0
+            ],
+            "yaw": 0,
+            "air_vel": [
+              300.0,
+              0.0,
+              0.0
+            ],
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 79,
+            "slot": 0,
+            "entity_id": 2,
+            "rev": 3663262676,
+            "strings": [
+              "TEST C"
+            ],
+            "pos": [
+              -20.0,
+              2000.0,
+              6970.0
+            ],
+            "vel": [
+              0.0,
+              0.0,
+              -510.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 6,
+            "target_entity_id": 2147483650,
+            "reference_point": [
+              -20.0,
+              2000.0,
+              -30.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 132,
+            "slot": 1,
+            "entity_id": 3,
+            "rev": 3646485057,
+            "strings": [
+              "TEST D"
+            ],
+            "pos": [
+              900.0,
+              2100.0,
+              -60.0
+            ],
+            "vel": [
+              -80.0,
+              -20.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 0,
+            "target_entity_id": null,
+            "reference_point": null,
+            "row_bytes": 37
+          }
+        ],
+        "bombs": [],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 2147483650,
+            "lock_count": 0,
+            "rockets": [
+              {
+                "rocket_id": 2,
+                "level": "released",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 7000.0,
+                "e_m": 0.0
+              },
+              {
+                "rocket_id": 3,
+                "level": "none",
+                "rgb": null,
+                "d_m": 925.904963,
+                "e_m": null
+              }
+            ],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "05-unit-v4.bin": {
+    "wire_bytes": 231,
+    "sha256": "3542345f2bb40971267ca62f16c8687a82329ad121fe7cdb96f788bded548331",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 64,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 58,
+        "meta": [
+          {
+            "section": 1,
+            "slot": 0,
+            "rev": 3731678732,
+            "strings": [
+              "",
+              "AI_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3663262676,
+            "strings": [
+              "TEST C"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3646485057,
+            "strings": [
+              "TEST D"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 64,
+        "wire_bytes": 167,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 161,
+        "header": {
+          "version": 4,
+          "snap_flags": 5,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 3,
+          "revision": 9,
+          "counts": [
+            0,
+            1,
+            2,
+            0
+          ]
+        },
+        "players": [],
+        "units": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 3731678732,
+            "strings": [
+              "",
+              "AI_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 5,
+            "pos": [
+              -20.0,
+              2000.0,
+              -30.0
+            ],
+            "yaw": 0,
+            "air_vel": [
+              300.0,
+              0.0,
+              0.0
+            ],
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 46
+          }
+        ],
+        "rockets": [
+          {
+            "offset": 79,
+            "slot": 0,
+            "entity_id": 2,
+            "rev": 3663262676,
+            "strings": [
+              "TEST C"
+            ],
+            "pos": [
+              -20.0,
+              2000.0,
+              6970.0
+            ],
+            "vel": [
+              0.0,
+              0.0,
+              -510.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 1,
+            "target_entity_id": 1,
+            "reference_point": null,
+            "row_bytes": 41
+          },
+          {
+            "offset": 120,
+            "slot": 1,
+            "entity_id": 3,
+            "rev": 3646485057,
+            "strings": [
+              "TEST D"
+            ],
+            "pos": [
+              900.0,
+              2100.0,
+              -60.0
+            ],
+            "vel": [
+              -80.0,
+              -20.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 2,
+            "target_entity_id": 1,
+            "reference_point": null,
+            "row_bytes": 41
+          }
+        ],
+        "bombs": [],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": null,
+            "lock_count": null,
+            "rockets": [],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "06-fallback-v4.bin": {
+    "wire_bytes": 179,
+    "sha256": "0be98ba79108996ac7f6995477f8196b9d8b1fad8ed3f820a16519a03fc04e4c",
+    "version": 4,
+    "fallback": true,
+    "lz4_negotiated": true,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 72,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 66,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 72,
+        "wire_bytes": 107,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 101,
+        "header": {
+          "version": 4,
+          "snap_flags": 2,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            0,
+            0
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [],
+        "bombs": [],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": null,
+            "rockets": [],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "07-legacy-source-v4.bin": {
+    "wire_bytes": 334,
+    "sha256": "ede1f9984fedc3516373af435ab26b6d62d1e4f9c1d569e6b33eecc8f9fea482",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 117,
+        "wire_bytes": 217,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 211,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 101,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 0,
+            "target_entity_id": null,
+            "reference_point": null,
+            "row_bytes": 37
+          },
+          {
+            "offset": 138,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 0,
+            "target_entity_id": null,
+            "reference_point": null,
+            "row_bytes": 37
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 175,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 0,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "none",
+                "rgb": null,
+                "d_m": 8000.0,
+                "e_m": null
+              },
+              {
+                "rocket_id": 4,
+                "level": "none",
+                "rgb": null,
+                "d_m": 30000.0,
+                "e_m": null
+              }
+            ],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "08-ground-v3-lz4.bin": {
+    "wire_bytes": 305,
+    "sha256": "4b602356367406386764d7fca0819f45294987355b2a9dbe852c8ecdddca97e3",
+    "version": 3,
+    "fallback": false,
+    "lz4_negotiated": true,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 117,
+        "wire_bytes": 188,
+        "type": 19,
+        "flags": 128,
+        "raw_payload_bytes": 211,
+        "header": {
+          "version": 3,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        }
+      }
+    ],
+    "reject": "version"
+  },
+  "09-ground-v2.bin": {
+    "wire_bytes": 324,
+    "sha256": "e9840917c8ebf773fb471f6492523880387adadd7d5b6ed5e37a535c6bc4eae4",
+    "version": 2,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 117,
+        "wire_bytes": 207,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 201,
+        "header": {
+          "version": 2,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        }
+      }
+    ],
+    "reject": "version"
+  },
+  "10-room-switch-v4.bin": {
+    "wire_bytes": 708,
+    "sha256": "f468edbd79bd6a698a858c51fa50a6f0b1d8307f09d8c15ba09e133a9558ee94",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 117,
+        "wire_bytes": 257,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 251,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 113,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 1,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 166,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 215,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 1,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 8000.0,
+                "e_m": 5.0
+              },
+              {
+                "rocket_id": 4,
+                "level": "outer_q",
+                "rgb": [
+                  0,
+                  255,
+                  255
+                ],
+                "d_m": 30000.0,
+                "e_m": 750.0
+              }
+            ],
+            "guns": [
+              {
+                "entity_id": 2,
+                "horizontal": true,
+                "rho": 0.0,
+                "strength": 1
+              }
+            ]
+          },
+          {
+            "nick": "三号",
+            "me_id": null,
+            "lock_count": null,
+            "rockets": [],
+            "guns": []
+          }
+        ]
+      },
+      {
+        "wire_offset": 374,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2659373212,
+            "strings": [
+              "三号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2337917888,
+            "strings": [
+              "四号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 491,
+        "wire_bytes": 217,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 211,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000300,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2659373212,
+            "strings": [
+              "三号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2337917888,
+            "strings": [
+              "四号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 101,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 0,
+            "target_entity_id": null,
+            "reference_point": null,
+            "row_bytes": 37
+          },
+          {
+            "offset": 138,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 0,
+            "target_entity_id": null,
+            "reference_point": null,
+            "row_bytes": 37
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 175,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": null,
+            "lock_count": null,
+            "rockets": [],
+            "guns": []
+          },
+          {
+            "nick": "三号",
+            "me_id": 1,
+            "lock_count": 0,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "none",
+                "rgb": null,
+                "d_m": 8000.0,
+                "e_m": null
+              },
+              {
+                "rocket_id": 4,
+                "level": "none",
+                "rgb": null,
+                "d_m": 30000.0,
+                "e_m": null
+              }
+            ],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "11-relations-v4.bin": {
+    "wire_bytes": 755,
+    "sha256": "5b8c57e5a3889ffdc3fae242c5cf55d62bad546021469cc26670747960ca2ae5",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 187,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 181,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2400373420,
+            "strings": [
+              "一号",
+              "TANK_A",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 3148931490,
+            "strings": [
+              "队友",
+              "TANK_A",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 218385759,
+            "strings": [
+              "R0"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 201608140,
+            "strings": [
+              "R1"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 2,
+            "rev": 251940997,
+            "strings": [
+              "R2"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 3,
+            "rev": 235163378,
+            "strings": [
+              "R3"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 4,
+            "rev": 151275283,
+            "strings": [
+              "R4"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 5,
+            "rev": 134497664,
+            "strings": [
+              "R5"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 6,
+            "rev": 184830521,
+            "strings": [
+              "R6"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 7,
+            "rev": 168052902,
+            "strings": [
+              "R7"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 8,
+            "rev": 352606711,
+            "strings": [
+              "R8"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 75573523,
+            "strings": [
+              "LAST BOMB"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 187,
+        "wire_bytes": 568,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 562,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            9,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2400373420,
+            "strings": [
+              "一号",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 0,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": null,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 3148931490,
+            "strings": [
+              "队友",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 0,
+            "pos": [
+              100.0,
+              20.0,
+              1050.0
+            ],
+            "yaw": null,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 101,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 218385759,
+            "strings": [
+              "R0"
+            ],
+            "pos": [
+              4100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -300.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 0,
+            "target_entity_id": null,
+            "reference_point": null,
+            "row_bytes": 37
+          },
+          {
+            "offset": 138,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 201608140,
+            "strings": [
+              "R1"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -300.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 1,
+            "target_entity_id": 1,
+            "reference_point": null,
+            "row_bytes": 41
+          },
+          {
+            "offset": 179,
+            "slot": 2,
+            "entity_id": 5,
+            "rev": 251940997,
+            "strings": [
+              "R2"
+            ],
+            "pos": [
+              7100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -300.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 2,
+            "target_entity_id": 1,
+            "reference_point": null,
+            "row_bytes": 41
+          },
+          {
+            "offset": 220,
+            "slot": 3,
+            "entity_id": 6,
+            "rev": 235163378,
+            "strings": [
+              "R3"
+            ],
+            "pos": [
+              22600.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -300.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              100.0,
+              20.0,
+              800.0
+            ],
+            "row_bytes": 49
+          },
+          {
+            "offset": 269,
+            "slot": 4,
+            "entity_id": 7,
+            "rev": 151275283,
+            "strings": [
+              "R4"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -300.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 2,
+            "reference_point": [
+              100.0,
+              20.0,
+              1050.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 322,
+            "slot": 5,
+            "entity_id": 8,
+            "rev": 134497664,
+            "strings": [
+              "R5"
+            ],
+            "pos": [
+              18100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -300.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 6,
+            "target_entity_id": 2,
+            "reference_point": [
+              100.0,
+              20.0,
+              1300.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 375,
+            "slot": 6,
+            "entity_id": 9,
+            "rev": 184830521,
+            "strings": [
+              "R6"
+            ],
+            "pos": [
+              25100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -300.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 49
+          },
+          {
+            "offset": 424,
+            "slot": 7,
+            "entity_id": 10,
+            "rev": 168052902,
+            "strings": [
+              "R7"
+            ],
+            "pos": [
+              6100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -300.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              100.0,
+              20.0,
+              1301.0
+            ],
+            "row_bytes": 49
+          },
+          {
+            "offset": 473,
+            "slot": 8,
+            "entity_id": 11,
+            "rev": 352606711,
+            "strings": [
+              "R8"
+            ],
+            "pos": [
+              9100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -300.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 1,
+            "reference_point": [
+              100.0,
+              20.0,
+              1050.0
+            ],
+            "row_bytes": 53
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 526,
+            "slot": 0,
+            "entity_id": 12,
+            "rev": 75573523,
+            "strings": [
+              "LAST BOMB"
+            ],
+            "pos": [
+              50.0,
+              90.0,
+              120.0
+            ],
+            "vel": [
+              0.0,
+              -50.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 2,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "none",
+                "rgb": null,
+                "d_m": 4000.0,
+                "e_m": null
+              },
+              {
+                "rocket_id": 4,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 30000.0,
+                "e_m": null
+              },
+              {
+                "rocket_id": 5,
+                "level": "released",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 7000.0,
+                "e_m": null
+              },
+              {
+                "rocket_id": 6,
+                "level": "near_q",
+                "rgb": [
+                  255,
+                  207,
+                  24
+                ],
+                "d_m": 22500.0,
+                "e_m": 500.0
+              },
+              {
+                "rocket_id": 7,
+                "level": "outer_q",
+                "rgb": [
+                  0,
+                  255,
+                  255
+                ],
+                "d_m": 8000.0,
+                "e_m": 750.0
+              },
+              {
+                "rocket_id": 8,
+                "level": "outer_q",
+                "rgb": [
+                  80,
+                  160,
+                  255
+                ],
+                "d_m": 18000.0,
+                "e_m": 1000.0
+              },
+              {
+                "rocket_id": 9,
+                "level": "near_q",
+                "rgb": [
+                  255,
+                  255,
+                  0
+                ],
+                "d_m": 25000.0,
+                "e_m": 316.85959
+              },
+              {
+                "rocket_id": 10,
+                "level": "none",
+                "rgb": null,
+                "d_m": 6000.0,
+                "e_m": 1001.0
+              },
+              {
+                "rocket_id": 11,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 9000.0,
+                "e_m": 750.0
+              }
+            ],
+            "guns": []
+          },
+          {
+            "nick": "队友",
+            "me_id": 2,
+            "lock_count": 1,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "none",
+                "rgb": null,
+                "d_m": 4069.705149,
+                "e_m": null
+              },
+              {
+                "rocket_id": 4,
+                "level": "none",
+                "rgb": null,
+                "d_m": 30009.373536,
+                "e_m": null
+              },
+              {
+                "rocket_id": 5,
+                "level": "none",
+                "rgb": null,
+                "d_m": 7040.06392,
+                "e_m": null
+              },
+              {
+                "rocket_id": 6,
+                "level": "near_q",
+                "rgb": [
+                  255,
+                  207,
+                  24
+                ],
+                "d_m": 22512.49653,
+                "e_m": 250.0
+              },
+              {
+                "rocket_id": 7,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 8035.07934,
+                "e_m": 0.0
+              },
+              {
+                "rocket_id": 8,
+                "level": "released",
+                "rgb": [
+                  255,
+                  144,
+                  50
+                ],
+                "d_m": 18015.618224,
+                "e_m": 250.0
+              },
+              {
+                "rocket_id": 9,
+                "level": "none",
+                "rgb": null,
+                "d_m": 25011.24747,
+                "e_m": 1054.940757
+              },
+              {
+                "rocket_id": 10,
+                "level": "near_q",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 6046.693311,
+                "e_m": 251.0
+              },
+              {
+                "rocket_id": 11,
+                "level": "near_q",
+                "rgb": [
+                  255,
+                  79,
+                  62
+                ],
+                "d_m": 9031.195934,
+                "e_m": 0.0
+              }
+            ],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "12-mixed-v4.bin": {
+    "wire_bytes": 362,
+    "sha256": "b4aba256617c5aea16e3d720277ca53d2f84a067dce4507ed7ea4be45e5c0b93",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 117,
+        "wire_bytes": 245,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 239,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 2,
+          "time_ms": 1700000000201,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 2,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 2,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 101,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 2,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 1,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 154,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 2,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 203,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              519.9099731445312,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 2,
+            "confidence_flags": 2,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 1,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 8000.0,
+                "e_m": 5.0
+              },
+              {
+                "rocket_id": 4,
+                "level": "outer_q",
+                "rgb": [
+                  0,
+                  255,
+                  255
+                ],
+                "d_m": 30000.0,
+                "e_m": 750.0
+              }
+            ],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "13-meta-death-v4.bin": {
+    "wire_bytes": 654,
+    "sha256": "9b33c7d160a5ac2f35afd51f31abfc087a88d894aa1a3900b1d8786e1cfd8d03",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 117,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 111,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 117,
+        "wire_bytes": 257,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 251,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2221623185,
+            "strings": [
+              "二号",
+              "TANK_B",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 113,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 1,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 166,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 215,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 1,
+            "rockets": [
+              {
+                "rocket_id": 3,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 8000.0,
+                "e_m": 5.0
+              },
+              {
+                "rocket_id": 4,
+                "level": "outer_q",
+                "rgb": [
+                  0,
+                  255,
+                  255
+                ],
+                "d_m": 30000.0,
+                "e_m": 750.0
+              }
+            ],
+            "guns": [
+              {
+                "entity_id": 2,
+                "horizontal": true,
+                "rho": 0.0,
+                "strength": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 374,
+        "wire_bytes": 39,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 33,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 34587300,
+            "strings": [
+              "二号",
+              "TANK_C",
+              "exp_tank"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 413,
+        "wire_bytes": 241,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 235,
+        "header": {
+          "version": 4,
+          "snap_flags": 0,
+          "seq": 2,
+          "time_ms": 1700000000210,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2023734089,
+            "strings": [
+              "一号",
+              "AIR_A",
+              "exp_fighter"
+            ],
+            "enemy": 0,
+            "state": 2,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 34587300,
+            "strings": [
+              "二号",
+              "TANK_C",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 101,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          },
+          {
+            "offset": 150,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 199,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": null,
+            "lock_count": null,
+            "rockets": [],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "14-no-players-v4.bin": {
+    "wire_bytes": 226,
+    "sha256": "33ba4d5f7e4f7558f67f815d0bfdd4224ea0b9d80e201cafe6da08da82907ad1",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 53,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 47,
+        "meta": [
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 53,
+        "wire_bytes": 173,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 167,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            0,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 3696817914,
+            "strings": [
+              "TEST A"
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          },
+          {
+            "offset": 82,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 3680040295,
+            "strings": [
+              "TEST B"
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 131,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 875876742,
+            "strings": [
+              "BOMB A"
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": null,
+            "lock_count": null,
+            "rockets": [],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "15-guns-v4.bin": {
+    "wire_bytes": 611,
+    "sha256": "759cac94069dad686571689813753ac9434306d1ef2349e32615c003d5298e9f",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 228,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 222,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 2400373420,
+            "strings": [
+              "一号",
+              "TANK_A",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 2265648929,
+            "strings": [
+              "G1",
+              "TANK_A",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 2,
+            "rev": 3293761840,
+            "strings": [
+              "G2",
+              "TANK_A",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 3,
+            "rev": 1939269379,
+            "strings": [
+              "G3",
+              "TANK_A",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 4,
+            "rev": 1399213298,
+            "strings": [
+              "G4",
+              "TANK_A",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 5,
+            "rev": 44317693,
+            "strings": [
+              "G5",
+              "TANK_A",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 6,
+            "rev": 4221185388,
+            "strings": [
+              "G6",
+              "TANK_A",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 7,
+            "rev": 66524655,
+            "strings": [
+              "G7",
+              "TANK_A",
+              "exp_tank"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 228,
+        "wire_bytes": 383,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 377,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            8,
+            0,
+            0,
+            0
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 2400373420,
+            "strings": [
+              "一号",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 2265648929,
+            "strings": [
+              "G1",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          },
+          {
+            "offset": 113,
+            "slot": 2,
+            "entity_id": 3,
+            "rev": 3293761840,
+            "strings": [
+              "G2",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              40.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          },
+          {
+            "offset": 159,
+            "slot": 3,
+            "entity_id": 4,
+            "rev": 1939269379,
+            "strings": [
+              "G3",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              20.0,
+              317.5
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          },
+          {
+            "offset": 205,
+            "slot": 4,
+            "entity_id": 5,
+            "rev": 1399213298,
+            "strings": [
+              "G4",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              20.0,
+              325.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          },
+          {
+            "offset": 251,
+            "slot": 5,
+            "entity_id": 6,
+            "rev": 44317693,
+            "strings": [
+              "G5",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              300.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          },
+          {
+            "offset": 297,
+            "slot": 6,
+            "entity_id": 7,
+            "rev": 4221185388,
+            "strings": [
+              "G6",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              100.0,
+              120.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              0.0,
+              -1.0,
+              0.0
+            ],
+            "row_bytes": 46
+          },
+          {
+            "offset": 343,
+            "slot": 7,
+            "entity_id": 8,
+            "rev": 66524655,
+            "strings": [
+              "G7",
+              "TANK_A",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              400.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [],
+        "bombs": [],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": 1,
+            "lock_count": 0,
+            "rockets": [],
+            "guns": [
+              {
+                "entity_id": 2,
+                "horizontal": true,
+                "rho": 0.0,
+                "strength": 1
+              },
+              {
+                "entity_id": 3,
+                "horizontal": true,
+                "rho": 1.0,
+                "strength": 1
+              },
+              {
+                "entity_id": 4,
+                "horizontal": true,
+                "rho": 1.75,
+                "strength": 0.5
+              },
+              {
+                "entity_id": 5,
+                "horizontal": true,
+                "rho": 2.5,
+                "strength": 0
+              },
+              {
+                "entity_id": 6,
+                "horizontal": true,
+                "rho": null,
+                "strength": 0
+              },
+              {
+                "entity_id": 7,
+                "horizontal": false,
+                "rho": 0.0,
+                "strength": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "16-missing-meta-v4.bin": {
+    "wire_bytes": 314,
+    "sha256": "eeb268217f7a73c6839db6c5de534c473cd2dc2deba07fbf5363e5c2c9777af5",
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 57,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 51,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 0,
+            "rev": 292984781,
+            "strings": [
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "section": 0,
+            "slot": 1,
+            "rev": 292984781,
+            "strings": [
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 2166136261,
+            "strings": [
+              ""
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 1,
+            "rev": 2166136261,
+            "strings": [
+              ""
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 0,
+            "rev": 2166136261,
+            "strings": [
+              ""
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 57,
+        "wire_bytes": 257,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 251,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 1,
+          "time_ms": 1700000000200,
+          "mode": 0,
+          "revision": 7,
+          "counts": [
+            2,
+            0,
+            2,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 0,
+            "entity_id": 1,
+            "rev": 292984781,
+            "strings": [
+              "",
+              "",
+              ""
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 4,
+            "pos": [
+              100.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          },
+          {
+            "offset": 67,
+            "slot": 1,
+            "entity_id": 2,
+            "rev": 292984781,
+            "strings": [
+              "",
+              "",
+              ""
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 36,
+            "pos": [
+              200.0,
+              20.0,
+              300.0
+            ],
+            "yaw": 32768,
+            "air_vel": null,
+            "protect": null,
+            "super_time": null,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 113,
+            "slot": 0,
+            "entity_id": 3,
+            "rev": 2166136261,
+            "strings": [
+              ""
+            ],
+            "pos": [
+              8100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -500.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 1,
+            "reference_point": [
+              105.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 53
+          },
+          {
+            "offset": 166,
+            "slot": 1,
+            "entity_id": 4,
+            "rev": 2166136261,
+            "strings": [
+              ""
+            ],
+            "pos": [
+              30100.0,
+              20.0,
+              300.0
+            ],
+            "vel": [
+              -600.0,
+              0.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 4,
+            "target_entity_id": null,
+            "reference_point": [
+              850.0,
+              20.0,
+              300.0
+            ],
+            "row_bytes": 49
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 215,
+            "slot": 0,
+            "entity_id": 5,
+            "rev": 2166136261,
+            "strings": [
+              ""
+            ],
+            "pos": [
+              140.0,
+              520.0,
+              300.0
+            ],
+            "vel": [
+              0.0,
+              -90.0,
+              0.0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": [
+          {
+            "nick": "一号",
+            "me_id": null,
+            "lock_count": null,
+            "rockets": [],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2
+  },
+  "17-d1-v4.bin": {
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 56,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 50,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 7,
+            "rev": 287454020,
+            "strings": [
+              "Enemy",
+              "T1",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 12,
+            "rev": 573785173,
+            "strings": [
+              "R1"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 13,
+            "rev": 860116326,
+            "strings": [
+              "B1"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 56,
+        "wire_bytes": 174,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 168,
+        "header": {
+          "version": 4,
+          "snap_flags": 0,
+          "seq": 16909060,
+          "time_ms": 100,
+          "mode": 0,
+          "revision": 4294967297,
+          "counts": [
+            1,
+            0,
+            1,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 7,
+            "entity_id": 305419896,
+            "rev": 287454020,
+            "strings": [
+              "Enemy",
+              "T1",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 54,
+            "pos": [
+              1,
+              2,
+              3
+            ],
+            "yaw": 16384,
+            "air_vel": null,
+            "protect": 1,
+            "super_time": 0.5,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              0,
+              1,
+              0
+            ],
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 79,
+            "slot": 12,
+            "entity_id": 591751049,
+            "rev": 573785173,
+            "strings": [
+              "R1"
+            ],
+            "pos": [
+              10,
+              20,
+              30
+            ],
+            "vel": [
+              4,
+              5,
+              6
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 305419896,
+            "reference_point": [
+              1,
+              2,
+              3
+            ],
+            "row_bytes": 53
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 132,
+            "slot": 13,
+            "entity_id": 878082202,
+            "rev": 860116326,
+            "strings": [
+              "B1"
+            ],
+            "pos": [
+              40,
+              50,
+              60
+            ],
+            "vel": [
+              0,
+              0,
+              0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": []
+      }
+    ],
+    "snap_layout": 2,
+    "wire_bytes": 230,
+    "sha256": "8f13c5f67a9b0166a67f899cd9620758f096e7f838ad33091760681ab968f833"
+  },
+  "18-z1-v4.bin": {
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": true,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 56,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 50,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 7,
+            "rev": 287454020,
+            "strings": [
+              "Enemy",
+              "T1",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 12,
+            "rev": 573785173,
+            "strings": [
+              "R1"
+            ]
+          },
+          {
+            "section": 3,
+            "slot": 13,
+            "rev": 860116326,
+            "strings": [
+              "B1"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 56,
+        "wire_bytes": 152,
+        "type": 19,
+        "flags": 128,
+        "raw_payload_bytes": 168,
+        "header": {
+          "version": 4,
+          "snap_flags": 0,
+          "seq": 16909060,
+          "time_ms": 100,
+          "mode": 0,
+          "revision": 4294967297,
+          "counts": [
+            1,
+            0,
+            1,
+            1
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 7,
+            "entity_id": 305419896,
+            "rev": 287454020,
+            "strings": [
+              "Enemy",
+              "T1",
+              "exp_tank"
+            ],
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 54,
+            "pos": [
+              1,
+              2,
+              3
+            ],
+            "yaw": 16384,
+            "air_vel": null,
+            "protect": 1,
+            "super_time": 0.5,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": [
+              0,
+              1,
+              0
+            ],
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 79,
+            "slot": 12,
+            "entity_id": 591751049,
+            "rev": 573785173,
+            "strings": [
+              "R1"
+            ],
+            "pos": [
+              10,
+              20,
+              30
+            ],
+            "vel": [
+              4,
+              5,
+              6
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 305419896,
+            "reference_point": [
+              1,
+              2,
+              3
+            ],
+            "row_bytes": 53
+          }
+        ],
+        "bombs": [
+          {
+            "offset": 132,
+            "slot": 13,
+            "entity_id": 878082202,
+            "rev": 860116326,
+            "strings": [
+              "B1"
+            ],
+            "pos": [
+              40,
+              50,
+              60
+            ],
+            "vel": [
+              0,
+              0,
+              0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "row_bytes": 36
+          }
+        ],
+        "suggested_views": []
+      }
+    ],
+    "snap_layout": 2,
+    "wire_bytes": 208,
+    "sha256": "d070ccaead90a59232023d1f2f9f900f1a2c014c7e6d23d1f610b0465ed6902a"
+  },
+  "19-f1-v4.bin": {
+    "version": 4,
+    "fallback": true,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 73,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 67,
+        "header": {
+          "version": 4,
+          "snap_flags": 2,
+          "seq": 16909060,
+          "time_ms": 100,
+          "mode": 0,
+          "revision": 4294967297,
+          "counts": [
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 7,
+            "entity_id": 305419896,
+            "rev": 287454020,
+            "strings": null,
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 22,
+            "pos": [
+              1,
+              2,
+              3
+            ],
+            "yaw": 16384,
+            "air_vel": null,
+            "protect": 1,
+            "super_time": 0.5,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [],
+        "bombs": [],
+        "suggested_views": []
+      }
+    ],
+    "snap_layout": 2,
+    "wire_bytes": 73,
+    "sha256": "fde6cc4652c64d3bb3ef6e509dc15adacdc7695ea6cf3031bf78b71d0cbe19f0"
+  },
+  "20-d2-v4.bin": {
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 85,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 79,
+        "header": {
+          "version": 4,
+          "snap_flags": 4,
+          "seq": 16909060,
+          "time_ms": 100,
+          "mode": 1,
+          "revision": 4294967297,
+          "counts": [
+            1,
+            0,
+            0,
+            0
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 7,
+            "entity_id": 305419896,
+            "rev": 287454020,
+            "strings": null,
+            "enemy": 1,
+            "state": 0,
+            "row_flags": 23,
+            "pos": [
+              1,
+              2,
+              3
+            ],
+            "yaw": 16384,
+            "air_vel": [
+              4,
+              5,
+              6
+            ],
+            "protect": 1,
+            "super_time": 0.5,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 46
+          }
+        ],
+        "units": [],
+        "rockets": [],
+        "bombs": [],
+        "suggested_views": []
+      }
+    ],
+    "snap_layout": 2,
+    "wire_bytes": 85,
+    "sha256": "bd6e4c971a792bbe69bc214977605497145cc97f553fb58da3ea69987fb299a5"
+  },
+  "21-w1-v4.bin": {
+    "version": 4,
+    "fallback": false,
+    "lz4_negotiated": false,
+    "frames": [
+      {
+        "wire_offset": 0,
+        "wire_bytes": 45,
+        "type": 21,
+        "flags": 0,
+        "raw_payload_bytes": 39,
+        "meta": [
+          {
+            "section": 0,
+            "slot": 2,
+            "rev": 1,
+            "strings": [
+              "Pilot",
+              "T1",
+              "exp_tank"
+            ]
+          },
+          {
+            "section": 2,
+            "slot": 0,
+            "rev": 2,
+            "strings": [
+              "R1"
+            ]
+          }
+        ]
+      },
+      {
+        "wire_offset": 45,
+        "wire_bytes": 126,
+        "type": 19,
+        "flags": 0,
+        "raw_payload_bytes": 120,
+        "header": {
+          "version": 4,
+          "snap_flags": 1,
+          "seq": 7,
+          "time_ms": 101,
+          "mode": 0,
+          "revision": 4294967297,
+          "counts": [
+            1,
+            0,
+            1,
+            0
+          ]
+        },
+        "players": [
+          {
+            "offset": 33,
+            "slot": 2,
+            "entity_id": 8,
+            "rev": 1,
+            "strings": [
+              "Pilot",
+              "T1",
+              "exp_tank"
+            ],
+            "enemy": 0,
+            "state": 0,
+            "row_flags": 22,
+            "pos": [
+              0,
+              0,
+              0
+            ],
+            "yaw": 0,
+            "air_vel": null,
+            "protect": 0,
+            "super_time": 0,
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "gun_direction": null,
+            "row_bytes": 34
+          }
+        ],
+        "units": [],
+        "rockets": [
+          {
+            "offset": 67,
+            "slot": 0,
+            "entity_id": 9,
+            "rev": 2,
+            "strings": [
+              "R1"
+            ],
+            "pos": [
+              3000,
+              0,
+              0
+            ],
+            "vel": [
+              -400,
+              0,
+              0
+            ],
+            "observer_count": 1,
+            "confidence_flags": 0,
+            "tracking_flags": 5,
+            "target_entity_id": 8,
+            "reference_point": [
+              5,
+              0,
+              0
+            ],
+            "row_bytes": 53
+          }
+        ],
+        "bombs": [],
+        "suggested_views": [
+          {
+            "nick": "Pilot",
+            "me_id": 8,
+            "lock_count": 1,
+            "rockets": [
+              {
+                "rocket_id": 9,
+                "level": "confirmed",
+                "rgb": [
+                  255,
+                  64,
+                  64
+                ],
+                "d_m": 3000,
+                "e_m": 5
+              }
+            ],
+            "guns": []
+          }
+        ]
+      }
+    ],
+    "snap_layout": 2,
+    "wire_bytes": 171,
+    "sha256": "575ced5b1a3aa2d902c2fed0fdf9c81cee7870fd71915bca3e92e48e43ed30c0"
+  },
+  "invalid/bad-count.bin": {
+    "wire_bytes": 257,
+    "sha256": "dc14d62d4f564cb39d0cd34c72af38228be5c2ddcb8324d76fb8da7097ee6465",
+    "reject": "counts"
+  },
+  "invalid/conflicting-relation.bin": {
+    "wire_bytes": 257,
+    "sha256": "1b027e058d9c715345ac6abb2d088d87efeb2c2d11aa0aaacd899953ef51d4f0",
+    "reject": "tracking_flags"
+  },
+  "invalid/duplicate-slot.bin": {
+    "wire_bytes": 257,
+    "sha256": "e1cf4bc3e2e8b29ad247fd7dd36c336a0da465b9093b64a953c27138f79fb297",
+    "reject": "slot"
+  },
+  "invalid/fallback-with-ammo.bin": {
+    "wire_bytes": 257,
+    "sha256": "a6a1a1b967912a8be44b90de74c0b26e556348ff4797b7c7b95ffe128930ce9b",
+    "reject": "fallback_rows",
+    "fallback": true
+  },
+  "invalid/lz4-oversize.bin": {
+    "wire_bytes": 11,
+    "sha256": "4aec08ad59f41d71647036dc0e6e6fabf15246320a234d9725c1423bc81308f9",
+    "reject": "lz4_size"
+  },
+  "invalid/old-layout-v4.bin": {
+    "reject": "fallback_old_row",
+    "fallback": true,
+    "wire_bytes": 74,
+    "sha256": "dd13a71eae14529e64c811ea09cb95ae914f2c8e3be1d6a7acd849c06cf0778d"
+  },
+  "invalid/removed-flag.bin": {
+    "reject": "row_flags",
+    "wire_bytes": 126,
+    "sha256": "e041d780e106fa499ad416ffe6a0ee0d860a02e5bd9f6bfffadeab008fc11814"
+  },
+  "invalid/reserved-tracking.bin": {
+    "wire_bytes": 257,
+    "sha256": "e56d95959ad4aabd90580e7de42e157e38e08d09d77a10d81fbce68678f77abf",
+    "reject": "tracking_flags"
+  },
+  "invalid/trailing-byte.bin": {
+    "wire_bytes": 258,
+    "sha256": "4ff5ff4cb1c238a0e0e6892ad1757c71898940da1c00f418193739bd6d52b3ff",
+    "reject": "trailing_bytes"
+  },
+  "invalid/truncated-bomb.bin": {
+    "wire_bytes": 256,
+    "sha256": "a80f54db98745049d165729ec2807a4e5ad2d5fa5a4bda0dfe058014c2836af1",
+    "reject": "truncated"
+  }
+}

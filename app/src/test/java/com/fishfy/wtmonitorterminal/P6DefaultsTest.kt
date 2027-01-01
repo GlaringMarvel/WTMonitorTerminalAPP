@@ -110,7 +110,7 @@ class P6DefaultsTest {
     @Test fun failedMapResetKeepsWindowAndLegacySettingsTogether() {
         val context = installation("p6-a")
         // The legacy reader accepts hosts which cannot be exported by the current validator.
-        val legacy = Preferences(gameHost = "invalid host", fullMap = false).toLocalJson()
+        val legacy = Preferences(gameHost = "invalid host", fullMap = false).legacyJson()
         val storage = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
         storage.edit().putString("json", legacy).commit()
         val local = LocalSettings(context)
@@ -176,13 +176,13 @@ class P6DefaultsTest {
         val old = Preferences(gameHost = "192.0.2.55", nickname = "合成旧用户", light = true,
             info = InfoOptions(players = FieldGroups(emptySet(), setOf(PlayerField.SPEED), emptySet()), hold = true),
             effects = LinkEffects(airSize = 6, groundSize = 11))
-        base.getSharedPreferences("p6-a-preferences", Context.MODE_PRIVATE).edit().putString("json", old.toLocalJson()).commit()
+        base.getSharedPreferences("p6-a-preferences", Context.MODE_PRIVATE).edit().putString("json", old.legacyJson()).commit()
         val local = LocalSettings(context)
         assertEquals(old, local.value)
         val id = local.clientId
         local.change { it.copy(keepAwake = true) }
         val text = base.getSharedPreferences("p6-a-preferences", Context.MODE_PRIVATE).getString("json", null)!!
-        assertEquals(2, org.json.JSONObject(text).getInt("schemaVersion"))
+        assertEquals(3, org.json.JSONObject(text).getInt("schemaVersion"))
         assertEquals(old.copy(keepAwake = true), LocalSettings(context).value)
         assertEquals(id, LocalSettings(context).clientId)
         local.change { it.copy(followSystemTheme = true) }
@@ -191,11 +191,11 @@ class P6DefaultsTest {
         assertEquals(local.value, LocalSettings(context).value)
     }
 
-    @Test fun legacyCameraKeepsEffectiveFollowAndCanBeSavedAndReopenedAsV2() {
+    @Test fun legacyCameraKeepsEffectiveFollowAndCanBeSavedAndReopenedAsV3() {
         val context = installation("p6-a")
         val old = Preferences(nickname = "合成旧设置", fixedCrop = true,
             display = MapDisplay(follow = true, autoZoom = true, followZoom = 3.0))
-        base.getSharedPreferences("p6-a-preferences", Context.MODE_PRIVATE).edit().putString("json", old.toLocalJson()).commit()
+        base.getSharedPreferences("p6-a-preferences", Context.MODE_PRIVATE).edit().putString("json", old.legacyJson()).commit()
         val local = LocalSettings(context)
         val expected = old.copy(fixedCrop = false, display = old.display.copy(autoZoom = false))
         assertEquals(expected, local.value)
@@ -209,7 +209,7 @@ class P6DefaultsTest {
             link = LinkConfig("relay.test.invalid", 4417, "AB".repeat(16), true, null),
             squad = setOf("合成队友"), effects = LinkEffects(airSize = 6))
         for (bad in listOf(-1, -99, "old-invalid", 1.5)) {
-            val old = org.json.JSONObject(expected.toLocalJson()).put("preferred_server", bad).toString()
+            val old = org.json.JSONObject(expected.legacyJson()).put("preferred_server", bad).toString()
             base.getSharedPreferences("p6-a-preferences", Context.MODE_PRIVATE).edit().putString("json", old).commit()
             assertEquals(expected, LocalSettings(context).value)
         }

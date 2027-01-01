@@ -3,6 +3,7 @@ package com.fishfy.wtmonitorterminal.domain
 import com.fishfy.wtmonitorterminal.data.link.Entity
 import com.fishfy.wtmonitorterminal.data.link.STALE_MS
 import com.fishfy.wtmonitorterminal.data.link.Snapshot
+import com.fishfy.wtmonitorterminal.data.link.sameLayout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,8 +35,7 @@ fun identify(players: List<Entity>, nickname: String): Identity {
     }
 }
 
-internal fun Snapshot.sameFeed(other: Snapshot) = mode == other.mode &&
-    modeVersion == other.modeVersion && fallback == other.fallback
+internal fun Snapshot.sameFeed(other: Snapshot) = sameLayout(other)
 
 /** 仅作菜单的引用凭证；即使同一编号和昵称离场后立即重现，也会换一份。 */
 internal class PlayerTarget
@@ -100,9 +100,9 @@ internal class PlayerDirectory {
         val newFeed = frame != null && (old == null || this.stream != stream || !frame.sameFeed(old))
         val fresh = frame != null && (newFeed || frame.seq != old?.seq)
         val rollback = frame != null && old != null && frame.seq < old.seq
-        val resetTargets = newFeed || rollback || stale
+        val resetTargets = newFeed || rollback || stale || received - receivedAt >= STALE_MS
         if (fresh) {
-            if (rollback) {
+            if (rollback || old != null && newFeed) {
                 epoch++
                 marks.clear()
             }
@@ -122,9 +122,13 @@ internal class PlayerDirectory {
     }
 
     fun tick(now: Long) {
-        if (frame != null && !stale && now - receivedAt >= STALE_MS) {
+        if (now - receivedAt !in 0L until STALE_MS) expire()
+    }
+
+    fun expire() {
+        if (frame != null && !stale) {
             stale = true
-            version++
+            rebuild(resetTargets = true)
         }
     }
 
@@ -172,7 +176,7 @@ internal class PlayerDirectory {
 
     private fun rebuild(resetTargets: Boolean = false) {
         val players = frame?.players.orEmpty()
-        identity = identify(players, nickname)
+        identity = if (stale) Identity(null, "末帧只读") else identify(players, nickname)
         val self = normalizeName(nickname)
         val saved = squad.mapTo(mutableSetOf(), ::normalizeName)
         // 不按槽位、型号和存活状态寻址。0 号仅允许操作同名友军的名单项，不追踪实体。

@@ -10,7 +10,7 @@ import org.junit.Test
 class PlayerDirectoryTest {
     private val directory = PlayerDirectory()
     private val me = Entity(0, 1, 1, false, 0, 0, Vec3(100f, 0f, 200f),
-        null, null, null, null, null, "Pilot", "tank-1", "exp_tank")
+        null, null, protect = null, superTime = null, name = "Pilot", vehicle = "tank-1", type = "exp_tank")
     private val ally = me.copy(id = 2, name = "Wing Man")
     private val enemy = ally.copy(id = 3, enemy = true)
     private val frame = Snapshot(10, 0uL, 1, 1uL, false, false, true,
@@ -87,7 +87,7 @@ class PlayerDirectoryTest {
         assertTrue(directory.rows.none { it.marked })
     }
 
-    @Test fun sameSequenceCanStartANewFeedButOnlyRollbackOrBattleClearsPresentIds() {
+    @Test fun everyHardBoundaryClearsMarksEvenWithMatchingSequenceAndIds() {
         accept(frame)
         directory.setMark(2, true)
         val epoch = directory.epoch
@@ -99,10 +99,10 @@ class PlayerDirectoryTest {
         assertSame(fallback, accept(fallback, 400))
         assertSame(fallback, accept(fallback, 500, stream = 2))
         assertEquals(500L, directory.receivedAt)
-        assertEquals(epoch, directory.epoch)
-        assertTrue(directory.rows[1].marked)
+        assertEquals(epoch + 4, directory.epoch)
+        assertFalse(directory.rows[1].marked)
         accept(frame.copy(seq = 1), 600, stream = 3)
-        assertEquals(epoch + 1, directory.epoch)
+        assertEquals(epoch + 5, directory.epoch)
         assertFalse(directory.rows[1].marked)
         directory.setMark(2, true)
         directory.boundary()
